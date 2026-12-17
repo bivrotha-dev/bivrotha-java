@@ -95,6 +95,8 @@ public final class Bivrotha {
         public String catalog;
         public int limit;
         public String purpose;
+        /** Other body fields sent as-is: strategy, itemId, segmentId, candidateIds, seenIds, filters, rules, fields. */
+        public Map<String, Object> extra = new LinkedHashMap<>();
 
         public RecommendRequest(String slot, String catalog) {
             this.slot = slot;
@@ -253,10 +255,10 @@ public final class Bivrotha {
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> recommend(RecommendRequest r) throws IOException {
-        Map<String, Object> body = new LinkedHashMap<>();
+        Map<String, Object> body = new LinkedHashMap<>(r.extra);
         if (!empty(r.subject)) body.put("subject", r.subject);
-        body.put("slot", r.slot == null ? "" : r.slot);
-        body.put("catalog", r.catalog == null ? "" : r.catalog);
+        if (!empty(r.slot)) body.put("slot", r.slot);
+        if (!empty(r.catalog)) body.put("catalog", r.catalog);
         if (r.limit != 0) body.put("limit", r.limit);
         if (!empty(r.purpose)) body.put("purpose", r.purpose);
         return (Map<String, Object>) send("POST", "/v1/recommend", body, null);
