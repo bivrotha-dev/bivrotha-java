@@ -36,16 +36,16 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 
 ## API
 
-| Method | Does |
-|---|---|
-| `Bivrotha.builder()` | `baseUrl`, `apiKey`, `propertyId`, `clientCredentials(id, secret)`, `maxRetries`, `httpClient`, `sleep` |
-| `setConsent(String...)` | Granted purposes |
-| `track(Event)` | `true` if sent |
-| `batch(List<Event>)` | Number sent |
-| `identify(Subject, Contact, Map traits, String purpose)` | Links ids, tokenises contacts |
-| `features(subject, patterns, purpose)` | Profile features |
-| `recommend(RecommendRequest)` | The one recommend body (`POST /v1/recommend`); `extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules` |
-| `Bivrotha.normalizeContact(Contact)` | Email and phone normalisation |
+| Method                                                   | Does                                                                                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Bivrotha.builder()`                                     | `baseUrl`, `apiKey`, `propertyId`, `clientCredentials(id, secret)`, `maxRetries`, `httpClient`, `sleep`                 |
+| `setConsent(String...)`                                  | Granted purposes                                                                                                        |
+| `track(Event)`                                           | `true` if sent                                                                                                          |
+| `batch(List<Event>)`                                     | Number sent                                                                                                             |
+| `identify(Subject, Contact, Map traits, String purpose)` | Links ids, tokenises contacts                                                                                           |
+| `features(subject, patterns, purpose)`                   | Profile features                                                                                                        |
+| `recommend(RecommendRequest)`                            | The one recommend body (`POST /v1/recommend`); `extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules` |
+| `Bivrotha.normalizeContact(Contact)`                     | Email and phone normalisation                                                                                           |
 
 Tests: `gradle test` (JDK 11+).
 
