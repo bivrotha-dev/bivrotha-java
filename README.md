@@ -1,29 +1,54 @@
 # Bivrotha Java SDK
 
-Server-side Java client for sending consent-gated events to Bivrotha (Java 11+, zero dependencies).
+Server-side Java client for Bivrotha: consent-gated events, identify with contact tokenisation, and profile reads. Java 11+, zero dependencies.
 
-```kotlin
-// build.gradle.kts
-implementation("com.bivrotha:bivrotha:0.1.0")
+## Install
+
+Not on Maven Central yet. Build and install locally from the mirror:
+
 ```
+git clone https://github.com/bivrotha-dev/bivrotha-java && cd bivrotha-java && gradle publishToMavenLocal
+```
+
+Then `implementation("com.bivrotha:bivrotha:0.1.0")` with `mavenLocal()` in your repositories.
+
+## Usage
 
 ```java
 import com.bivrotha.Bivrotha;
+import java.util.List;
 import java.util.Map;
 
 Bivrotha bv = Bivrotha.builder()
-        .baseUrl("https://edge.example.com")
-        .apiKey(System.getenv("BIVROTHA_API_KEY"))
+        .baseUrl("https://edge.bivrotha.com")
+        .apiKey(System.getenv("BV_SECRET"))
+        .propertyId(System.getenv("BV_PROPERTY"))
         .build();
 
 bv.setConsent("analytics"); // fail-closed: nothing is sent before this
 bv.track(new Bivrotha.Event("purchase", Map.of("value", 42), Bivrotha.Subject.account("u1"), "analytics"));
 bv.identify(Bivrotha.Subject.account("u1"), new Bivrotha.Contact("a@b.com", null), null, null);
+Map<String, Object> f = bv.features("u1", List.of("intent"), "personalization");
 ```
+
+Failures throw `BivrothaException` with the HTTP status.
+
+## API
+
+| Method | Does |
+|---|---|
+| `Bivrotha.builder()` | `baseUrl`, `apiKey`, `propertyId`, `clientCredentials(id, secret)`, `maxRetries`, `httpClient`, `sleep` |
+| `setConsent(String...)` | Granted purposes |
+| `track(Event)` | `true` if sent |
+| `batch(List<Event>)` | Number sent |
+| `identify(Subject, Contact, Map traits, String purpose)` | Links ids, tokenises contacts |
+| `features(subject, patterns, purpose)` | Profile features |
+| `recommend(RecommendRequest)` | See known issues |
+| `Bivrotha.normalizeContact(Contact)` | Email and phone normalisation |
 
 Tests: `gradle test` (JDK 11+).
 
-Docs: https://bivrotha.com/docs
+## Rules that apply to every call
 
 ## Compatibility and support
 
