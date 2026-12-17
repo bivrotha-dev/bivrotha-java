@@ -31,7 +31,8 @@ bv.identify(Bivrotha.Subject.account("u1"), new Bivrotha.Contact("a@b.com", null
 Map<String, Object> f = bv.features("u1", List.of("intent"), "personalization");
 ```
 
-Failures throw `BivrothaException` with the HTTP status.
+Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `requestId()`, `docs()` and
+`retryable()`, read from the API error shape `{error, message, fields, requestId, docs}`.
 
 ## API
 
@@ -43,7 +44,7 @@ Failures throw `BivrothaException` with the HTTP status.
 | `batch(List<Event>)` | Number sent |
 | `identify(Subject, Contact, Map traits, String purpose)` | Links ids, tokenises contacts |
 | `features(subject, patterns, purpose)` | Profile features |
-| `recommend(RecommendRequest)` | See known issues |
+| `recommend(RecommendRequest)` | The one recommend body (`POST /v1/recommend`); `extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules` |
 | `Bivrotha.normalizeContact(Contact)` | Email and phone normalisation |
 
 Tests: `gradle test` (JDK 11+).
