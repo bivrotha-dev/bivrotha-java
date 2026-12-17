@@ -1,28 +1,81 @@
 # Bivrotha Java SDK
 
-Server-side Java client for sending consent-gated events to Bivrotha (Java 11+, zero dependencies).
+Server-side Java client for Bivrotha: consent-gated events, identify with contact tokenisation, and profile reads. Java 11+, zero dependencies.
 
-```kotlin
-// build.gradle.kts
-implementation("com.bivrotha:bivrotha:0.1.0")
+## Install
+
+Not on Maven Central yet. Build and install locally from the mirror:
+
 ```
+git clone https://github.com/bivrotha-dev/bivrotha-java && cd bivrotha-java && gradle publishToMavenLocal
+```
+
+Then `implementation("com.bivrotha:bivrotha:0.1.0")` with `mavenLocal()` in your repositories.
+
+## Usage
 
 ```java
 import com.bivrotha.Bivrotha;
+import java.util.List;
 import java.util.Map;
 
 Bivrotha bv = Bivrotha.builder()
-        .baseUrl("https://edge.example.com")
-        .apiKey(System.getenv("BIVROTHA_API_KEY"))
+        .baseUrl("https://edge.bivrotha.com")
+        .apiKey(System.getenv("BV_SECRET"))
+        .propertyId(System.getenv("BV_PROPERTY"))
         .build();
 
 bv.setConsent("analytics"); // fail-closed: nothing is sent before this
 bv.track(new Bivrotha.Event("purchase", Map.of("value", 42), Bivrotha.Subject.account("u1"), "analytics"));
 bv.identify(Bivrotha.Subject.account("u1"), new Bivrotha.Contact("a@b.com", null), null, null);
+Map<String, Object> f = bv.features("u1", List.of("intent"), "personalization");
 ```
+
+Failures throw `BivrothaException` with the HTTP status.
+
+## API
+
+| Method | Does |
+|---|---|
+| `Bivrotha.builder()` | `baseUrl`, `apiKey`, `propertyId`, `clientCredentials(id, secret)`, `maxRetries`, `httpClient`, `sleep` |
+| `setConsent(String...)` | Granted purposes |
+| `track(Event)` | `true` if sent |
+| `batch(List<Event>)` | Number sent |
+| `identify(Subject, Contact, Map traits, String purpose)` | Links ids, tokenises contacts |
+| `features(subject, patterns, purpose)` | Profile features |
+| `recommend(RecommendRequest)` | See known issues |
+| `Bivrotha.normalizeContact(Contact)` | Email and phone normalisation |
 
 Tests: `gradle test` (JDK 11+).
 
-Docs: https://bivrotha.com/docs
+## Rules that apply to every call
 
-This repository is a read-only mirror of the SDK in the Bivrotha monorepo. Open issues here; changes land upstream and sync automatically.
+- **Authenticate with the property id plus the `bvk_` secret.** They are sent as `X-Bivrotha-Property` and `X-Bivrotha-Secret`. An API key without a property id goes out as a bearer token, which the edge refuses for `bvk_` keys. The client-credentials (OAuth) option posts to the edge in 0.1.x, which does not serve the token endpoint; mint tokens at `https://app.bivrotha.com/api/oauth/token` yourself if you need them.
+- **Set the base URL** to `https://edge.bivrotha.com`. There is no default.
+- **Consent fails closed.** Nothing is sent until you set the purposes the person granted. A call for a purpose not granted returns false (or 0) and sends nothing. The default purpose is `analytics`; short (`advertising`) and long (`PURPOSE_ADVERTISING`) forms both work.
+- **The server must also see consent.** The engine processes an event only when the person has a stored consent receipt and your organization's member policy permits the purpose ([purposes](https://bivrotha.com/docs/concepts/purposes)).
+- **Retries**: 429 and 5xx are retried with jittered exponential backoff and the same `Idempotency-Key`. Other failures raise an error carrying the HTTP status and body.
+- **Event ids** are generated as UUIDv7.
+- **Contacts** (email, phone) are normalised and sent raw over TLS from your server; the engine tokenises them. Never hash them yourself.
+
+## Known issues in 0.1.x
+
+- `recommend` sends `{subject, slot, catalog}`; the edge wants `{subjectId, purpose, candidateIds, seenIds, limit}` and returns `400 bad_request`. Call `POST /v1/recommend` directly ([body](https://bivrotha.com/docs/reference/edge)).
+- `features` sends `names=` (the edge reads `keys=`, so you get every feature; filter yourself) and passes the purpose through unchanged. Pass the **short** purpose, for example `personalization`; the long form returns `502`.
+
+See [known issue K4](https://bivrotha.com/docs/known-issues#k4).
+
+## Documentation
+
+- [Quickstart](https://bivrotha.com/docs/quickstart)
+- [Purposes and consent](https://bivrotha.com/docs/concepts/purposes)
+- [Edge API reference](https://bivrotha.com/docs/reference/edge)
+- [SDK matrix](https://bivrotha.com/docs/sdks)
+- [Known issues](https://bivrotha.com/docs/known-issues)
+- Changelog: https://bivrotha.com/docs/changelog
+
+## License
+
+Apache-2.0.
+
+This repository is a read-only mirror of the package in the Bivrotha monorepo. Open issues here; changes land upstream and sync automatically.
