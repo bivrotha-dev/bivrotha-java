@@ -24,4 +24,10 @@ public final class Routes {
     public static final String EVENT_FATE = "/v1/events/{id}";
     public static final String GROUP = "/v1/groups/{group}";
     public static final String MESSAGES = "/v1/profiles/{subject}/messages";
+    public static final String TRAITS = "/v1/traits";
+    public static final String GROUP_EVENT = "/v1/group";
+    public static final String PROFILE_LOOKUP = "/v1/profiles/lookup";
+    public static final String BULK_IMPORT = "/v1/import";
+    public static final String SEGMENT_MEMBERSHIP = "/v1/segments/{segment}/membership/{subject}";
+    public static final String CONSENT = "/v1/consent/{subject}";
 }
