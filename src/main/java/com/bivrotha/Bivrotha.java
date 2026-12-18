@@ -467,6 +467,30 @@ public final class Bivrotha {
         return (Map<String, Object>) send("GET", path, null, null);
     }
 
+    /**
+     * Account or group profile (PRO-12). {@code update} keys: kind, traits, members, addMembers,
+     * removeMembers (members are maps with subject and role). Traits merge; members replaces.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> setGroup(String groupId, Map<String, Object> update)
+            throws IOException {
+        String path = "/v1/groups/" + enc(groupId).replace("+", "%20");
+        return (Map<String, Object>) send("PUT", path, update, null);
+    }
+
+    /** The group rolled up from its members' consent-gated documents; nulls are left out. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getGroup(String groupId, String purpose, String after, Integer limit)
+            throws IOException {
+        StringBuilder q = new StringBuilder();
+        if (purpose != null) q.append("&purpose=").append(enc(purpose));
+        if (after != null) q.append("&after=").append(enc(after));
+        if (limit != null) q.append("&limit=").append(limit);
+        String path = "/v1/groups/" + enc(groupId).replace("+", "%20")
+                + (q.length() == 0 ? "" : "?" + q.substring(1));
+        return (Map<String, Object>) send("GET", path, null, null);
+    }
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> recommend(RecommendRequest r) throws IOException {
         Map<String, Object> body = new LinkedHashMap<>(r.extra);
