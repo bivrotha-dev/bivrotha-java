@@ -20,7 +20,8 @@ import org.junit.jupiter.api.Test;
 class FlagsTest {
     @SuppressWarnings("unchecked")
     static Map<String, Object> vectors() throws Exception {
-        return (Map<String, Object>) Json.parse(Files.readString(Path.of("../flags-v2-vectors.json")));
+        Path p = Path.of("testdata/flags-v2-vectors.json");
+        return (Map<String, Object>) Json.parse(Files.readString(Files.exists(p) ? p : Path.of("../flags-v2-vectors.json")));
     }
 
     @Test
