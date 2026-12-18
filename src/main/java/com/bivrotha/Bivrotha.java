@@ -31,6 +31,8 @@ import java.util.function.LongConsumer;
  */
 public final class Bivrotha {
     public static final String DEFAULT_PURPOSE = "analytics";
+    /** Client credentials are exchanged at the management app, not the edge (C7). */
+    public static final String DEFAULT_TOKEN_URL = "https://app.bivrotha.com/api/oauth/token";
     static final String SDK = "bivrotha-java";
     static final String VERSION = "0.1.0";
 
@@ -115,8 +117,21 @@ public final class Bivrotha {
         private int maxRetries = 3;
         private HttpClient http;
         private LongConsumer sleep;
+        private String tokenUrl = DEFAULT_TOKEN_URL;
+        private Duration flagsTtl = Duration.ofSeconds(30);
+        private String environment;
+        private java.nio.file.Path offlineDir;
 
         private Builder() {}
+
+        /** Client-credentials endpoint; default {@link #DEFAULT_TOKEN_URL}. */
+        public Builder tokenUrl(String v) { tokenUrl = v; return this; }
+        /** How long the flag ruleset is cached before an ETag re-read; default 30 s. */
+        public Builder flagsTtl(Duration v) { flagsTtl = v; return this; }
+        /** Overrides the property environment in the flag document. */
+        public Builder environment(String v) { environment = v; return this; }
+        /** Keeps sends that fail transiently in an outbox file here, replayed in order. */
+        public Builder offlineDir(java.nio.file.Path v) { offlineDir = v; return this; }
 
         public Builder baseUrl(String v) { baseUrl = v; return this; }
 
@@ -154,6 +169,17 @@ public final class Bivrotha {
 
     private volatile Set<String> consent; // null = unset = denied
     private String jwt;
+    private final String tokenUrl;
+    private final Duration flagsTtl;
+    private final String environment;
+    private final java.nio.file.Path outbox;
+    // flags, environment, etag, fetched at (nanoTime)
+    private volatile Object[] flags;
+    private final Map<String, Boolean> exposed = Collections.synchronizedMap(
+            new LinkedHashMap<String, Boolean>(16, 0.75f, false) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 50_000; }
+            });
     private Instant jwtExp = Instant.EPOCH;
 
     private Bivrotha(Builder b) {
@@ -162,6 +188,10 @@ public final class Bivrotha {
         clientId = b.clientId;
         clientSecret = b.clientSecret;
         propertyId = empty(b.propertyId) ? null : b.propertyId;
+        tokenUrl = b.tokenUrl;
+        flagsTtl = b.flagsTtl;
+        environment = b.environment;
+        outbox = b.offlineDir == null ? null : b.offlineDir.resolve("bivrotha-outbox.jsonl");
         maxRetries = b.maxRetries;
         http = b.http != null ? b.http : HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         sleep = b.sleep != null ? b.sleep : ms -> {
@@ -217,7 +247,7 @@ public final class Bivrotha {
     public boolean track(Event e) throws IOException {
         if (!allowed(e.purpose)) return false;
         String id = uuid();
-        send("POST", "/v1/events", envelope(id, e.name, e.props, e.subject, e.purpose, null), id);
+        deliver(Routes.EVENTS, envelope(id, e.name, e.props, e.subject, e.purpose, null), id);
         return true;
     }
 
@@ -228,7 +258,7 @@ public final class Bivrotha {
             if (allowed(e.purpose)) items.add(envelope(uuid(), e.name, e.props, e.subject, e.purpose, null));
         }
         if (items.isEmpty()) return 0;
-        send("POST", "/v1/batch", Map.of("events", items), uuid());
+        deliver(Routes.BATCH, Map.of("events", items), uuid());
         return items.size();
     }
 
@@ -242,8 +272,171 @@ public final class Bivrotha {
             if (!empty(n.phone)) ids.add(ident("phone", n.phone));
         }
         String id = uuid();
-        send("POST", "/v1/identify", envelope(id, "identify", traits, who, purpose, ids), id);
+        deliver(Routes.IDENTIFY, envelope(id, "identify", traits, who, purpose, ids), id);
         return true;
+    }
+
+    /**
+     * Withdraws purposes (all when null) for subject: collection stops and derived data is
+     * dropped. erase also deletes the subject's raw events, like a deletion request.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> revoke(String subject, List<String> purposes, boolean erase) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("subject", subject);
+        if (purposes != null) {
+            List<String> ps = new ArrayList<>();
+            for (String p : purposes) ps.add(PURPOSES.getOrDefault(p, p));
+            body.put("purposes", ps);
+        }
+        if (erase) body.put("erase", true);
+        return (Map<String, Object>) send("POST", Routes.CONSENT_REVOKE, body, uuid());
+    }
+
+    private static boolean transientFailure(IOException e) {
+        return !(e instanceof BivrothaException) || ((BivrothaException) e).status() == 408
+                || ((BivrothaException) e).status() == 429 || ((BivrothaException) e).status() >= 500;
+    }
+
+    /** POST with retries; with an offline dir a transient failure is kept on disk instead of thrown. */
+    private void deliver(String path, Object body, String idem) throws IOException {
+        try {
+            send("POST", path, body, idem);
+        } catch (InterruptedIOException e) {
+            throw e;
+        } catch (IOException e) {
+            if (outbox == null || !transientFailure(e)) throw e;
+            Map<String, Object> it = new LinkedHashMap<>();
+            it.put("path", path);
+            it.put("body", body);
+            it.put("idem", idem);
+            synchronized (this) {
+                java.nio.file.Files.writeString(outbox, Json.write(it) + "\n", StandardCharsets.UTF_8,
+                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+            }
+            return;
+        }
+        flushOffline();
+    }
+
+    /**
+     * Replays the offline outbox in order; stops at the first transient failure. A permanent 4xx
+     * drops that entry. Returns how many entries are still waiting.
+     */
+    public synchronized int flushOffline() throws IOException {
+        if (outbox == null || !java.nio.file.Files.exists(outbox)) return 0;
+        List<String> lines = java.nio.file.Files.readAllLines(outbox, StandardCharsets.UTF_8);
+        List<String> left = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.isBlank()) continue;
+            Map<?, ?> it = (Map<?, ?>) Json.parse(line);
+            try {
+                send("POST", (String) it.get("path"), it.get("body"), (String) it.get("idem"));
+            } catch (InterruptedIOException e) {
+                throw e;
+            } catch (IOException e) {
+                if (!transientFailure(e)) continue;
+                left = lines.subList(i, lines.size());
+                break;
+            }
+        }
+        java.nio.file.Path tmp = outbox.resolveSibling("bivrotha-outbox.jsonl.tmp");
+        java.nio.file.Files.write(tmp, left, StandardCharsets.UTF_8);
+        java.nio.file.Files.move(tmp, outbox, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        return (int) left.stream().filter(l -> !l.isBlank()).count();
+    }
+
+    /** Fetches the flag document now (conditional on the last ETag). */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> refreshFlags() throws IOException {
+        Object[] cur = flags;
+        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(baseUrl + Routes.FLAGS))
+                .timeout(Duration.ofSeconds(10)).GET());
+        if (cur != null && !empty((String) cur[2])) req.header("if-none-match", (String) cur[2]);
+        HttpResponse<String> res = exchange(req.build());
+        if (res.statusCode() == 304 && cur != null) {
+            flags = new Object[] {cur[0], cur[1], cur[2], System.nanoTime()};
+            return (Map<String, Object>) cur[0];
+        }
+        if (res.statusCode() >= 300) throw new BivrothaException(res.statusCode(), res.body());
+        Object doc;
+        try {
+            doc = Json.parse(res.body());
+        } catch (IllegalArgumentException e) {
+            throw new IOException("bivrotha: bad flag document", e);
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        Map<?, ?> d = doc instanceof Map ? (Map<?, ?>) doc : Map.of();
+        if (d.get("flags") instanceof List) {
+            for (Object f : (List<?>) d.get("flags")) if (f instanceof Map) m.put(String.valueOf(((Map<?, ?>) f).get("key")), f);
+        }
+        flags = new Object[] {m, d.get("environment"), res.headers().firstValue("etag").orElse(""), System.nanoTime()};
+        return m;
+    }
+
+    /**
+     * Evaluates key locally for subject (the account id once known, so the variant is the same on
+     * every device). Without the personalization purpose or for an unknown flag: the fallback
+     * (null means "control"). One $exposure event is tracked per subject, flag and variant.
+     */
+    @SuppressWarnings("unchecked")
+    public Flags.Decision flagDecision(String key, String subject, List<String> segments,
+                                       Map<String, Object> traits, String fallback) {
+        String fb = fallback == null ? "control" : fallback;
+        if (!allowed("personalization")) return new Flags.Decision(fb, fb, false, "no_consent");
+        Object[] cur = flags;
+        if (cur == null || System.nanoTime() - (long) cur[3] >= flagsTtl.toNanos()) {
+            try {
+                refreshFlags();
+            } catch (IOException | RuntimeException e) {
+                if (cur == null) return new Flags.Decision(fb, fb, false, "unknown_flag");
+            }
+            cur = flags;
+        }
+        Object f = ((Map<String, Object>) cur[0]).get(key);
+        if (!(f instanceof Map)) return new Flags.Decision(fb, fb, false, "unknown_flag");
+        Map<String, Object> ctx = new LinkedHashMap<>();
+        ctx.put("subject", subject);
+        ctx.put("personalization", true);
+        ctx.put("segments", segments == null ? List.of() : segments);
+        ctx.put("traits", traits == null ? Map.of() : traits);
+        ctx.put("environment", environment != null ? environment : cur[1]);
+        ctx.put("now", System.currentTimeMillis());
+        Flags.Decision d = Flags.evaluate((Map<String, Object>) f, ctx);
+        if (d.exposure && !empty(subject)) expose(key, d.variant, subject);
+        return d.withReason(d.exposure ? "evaluated" : "default");
+    }
+
+    /** The variant key; see {@link #flagDecision}. */
+    public String flag(String key, String subject) { return flagDecision(key, subject, null, null, null).variant; }
+
+    /** Typed value: fallback without consent, for an unknown flag or a value of another type. */
+    @SuppressWarnings("unchecked")
+    public <T> T flagValue(String key, String subject, T fallback, Class<T> type) {
+        Flags.Decision d = flagDecision(key, subject, null, null, null);
+        boolean ok = "evaluated".equals(d.reason) || "default".equals(d.reason);
+        if (!ok || d.value == null) return fallback;
+        if (Number.class.isAssignableFrom(type) && d.value instanceof Number) {
+            Number n = (Number) d.value;
+            if (type == Double.class) return (T) Double.valueOf(n.doubleValue());
+            if (type == Long.class) return (T) Long.valueOf(n.longValue());
+            if (type == Integer.class) return (T) Integer.valueOf(n.intValue());
+        }
+        return type.isInstance(d.value) ? type.cast(d.value) : fallback;
+    }
+
+    private void expose(String key, String variant, String subject) {
+        String k = key + "\u0000" + variant + "\u0000" + subject;
+        if (exposed.putIfAbsent(k, true) != null) return;
+        try {
+            Map<String, Object> props = new LinkedHashMap<>();
+            props.put("flag", key);
+            props.put("variant", variant);
+            track(new Event("$exposure", props, Subject.anonymous(subject), null));
+        } catch (IOException | RuntimeException e) {
+            // an exposure must never break the caller's request
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -261,7 +454,7 @@ public final class Bivrotha {
         if (!empty(r.catalog)) body.put("catalog", r.catalog);
         if (r.limit != 0) body.put("limit", r.limit);
         if (!empty(r.purpose)) body.put("purpose", r.purpose);
-        return (Map<String, Object>) send("POST", "/v1/recommend", body, null);
+        return (Map<String, Object>) send("POST", Routes.RECOMMEND, body, null);
     }
 
     private static Map<String, Object> ident(String kind, String value) {
@@ -301,7 +494,7 @@ public final class Bivrotha {
         if (!empty(apiKey)) return apiKey;
         if (jwt != null && Instant.now().plusSeconds(30).isBefore(jwtExp)) return jwt;
         String form = "client_id=" + enc(clientId) + "&client_secret=" + enc(clientSecret) + "&grant_type=client_credentials";
-        HttpRequest req = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/oauth/token"))
+        HttpRequest req = HttpRequest.newBuilder(URI.create(tokenUrl))
                 .timeout(Duration.ofSeconds(10))
                 .header("content-type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(form))
@@ -356,17 +549,18 @@ public final class Bivrotha {
     }
 
     private HttpResponse<String> once(String method, String path, String payload, String idem) throws IOException {
-        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(10));
-        if (propertyId != null) {
-            req.header("x-bivrotha-property", propertyId).header("x-bivrotha-secret", apiKey);
-        } else {
-            req.header("authorization", "Bearer " + token());
-        }
+        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(10)));
         if (payload != null) req.header("content-type", "application/json");
         if (idem != null) req.header("idempotency-key", idem);
         req.method(method, payload == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
         return exchange(req.build());
+    }
+
+    private HttpRequest.Builder authorize(HttpRequest.Builder req) throws IOException {
+        if (propertyId != null) return req.header("x-bivrotha-property", propertyId).header("x-bivrotha-secret", apiKey);
+        return req.header("authorization", "Bearer " + token());
     }
 
     private HttpResponse<String> exchange(HttpRequest req) throws IOException {
