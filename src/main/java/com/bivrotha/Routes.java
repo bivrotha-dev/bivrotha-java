@@ -12,6 +12,8 @@ public final class Routes {
     public static final String FLAGS = "/v1/flags";
     public static final String FLAGS_STREAM = "/v1/flags/stream";
     public static final String RECOMMEND = "/v1/recommend";
+    public static final String LOOKALIKE = "/v1/lookalike";
+    public static final String LOOKALIKE_SCORE = "/v1/lookalike/score";
     public static final String SDK_CONFIG = "/v1/sdk-config";
     public static final String PROFILE = "/v1/profiles/{subject}";
     public static final String PROFILE_FEATURES = "/v1/profiles/{subject}/features";

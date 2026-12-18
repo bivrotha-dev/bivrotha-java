@@ -681,6 +681,37 @@ public final class Bivrotha {
         return (Map<String, Object>) send("POST", Routes.RECOMMEND, body, null);
     }
 
+    /**
+     * What visitors like this one went on to do (POST /v1/lookalike, docs/lookalikes.md): aggregates over
+     * at least 50 similar past visitors, never ids. {@code context} is the first request and session
+     * (referrer, utm, userAgent, landingUrl, localHour, events); {@code options} may hold subject, consent,
+     * scope, outcomes and explain. Null values are dropped and nothing is attached for you.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> lookalike(Map<String, Object> context, Map<String, Object> options) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (options != null) body.putAll(options);
+        body.put("context", context);
+        body.values().removeIf(java.util.Objects::isNull);
+        return (Map<String, Object>) send("POST", Routes.LOOKALIKE, body, null);
+    }
+
+    /** {@link #lookalike(Map, Map)} for an anonymous visitor with only a context. */
+    public Map<String, Object> lookalike(Map<String, Object> context) throws IOException {
+        return lookalike(context, null);
+    }
+
+    /** Similarity to a seed (segment, audience, list, best_customers); options: subject or context. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> lookalikeScore(String seed, Map<String, Object> options) throws IOException {
+        if (empty(seed)) throw new IllegalArgumentException("lookalikeScore: seed is required");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("seed", seed);
+        if (options != null) body.putAll(options);
+        body.values().removeIf(java.util.Objects::isNull);
+        return (Map<String, Object>) send("POST", Routes.LOOKALIKE_SCORE, body, null);
+    }
+
     // ---- Management API (EV-10, REC-3): the host the token URL points at, like the py SDK.
 
     private String mgmt(String path, Map<String, String> q) {
