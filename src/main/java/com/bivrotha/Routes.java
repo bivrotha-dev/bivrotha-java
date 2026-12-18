@@ -17,4 +17,6 @@ public final class Routes {
     public static final String PROFILE_FEATURES = "/v1/profiles/{subject}/features";
     public static final String PROFILE_PREFERENCES = "/v1/profiles/{subject}/preferences";
     public static final String VISITOR_TOKENS = "/v1/visitor-tokens";
+    public static final String PROFILE_CHANGES = "/v1/profiles/changes";
+    public static final String PROFILE_CHANGES_STREAM = "/v1/profiles/changes/stream";
 }
