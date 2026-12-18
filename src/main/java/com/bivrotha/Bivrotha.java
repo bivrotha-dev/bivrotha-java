@@ -97,7 +97,11 @@ public final class Bivrotha {
         public String catalog;
         public int limit;
         public String purpose;
-        /** Other body fields sent as-is: strategy, itemId, segmentId, candidateIds, seenIds, filters, rules, fields. */
+        /**
+         * Other body fields sent as-is: strategy, itemId, segmentId, candidateIds, candidates, seenIds, filters,
+         * rules, fields. candidates is a list of maps {id, brand, size, category, price (number or
+         * {amount, currency})}; the response's "removed" lists {id, reason} for candidates left out.
+         */
         public Map<String, Object> extra = new LinkedHashMap<>();
 
         public RecommendRequest(String slot, String catalog) {
