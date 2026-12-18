@@ -247,7 +247,7 @@ public final class Bivrotha {
     public boolean track(Event e) throws IOException {
         if (!allowed(e.purpose)) return false;
         String id = uuid();
-        deliver("/v1/events", envelope(id, e.name, e.props, e.subject, e.purpose, null), id);
+        deliver(Routes.EVENTS, envelope(id, e.name, e.props, e.subject, e.purpose, null), id);
         return true;
     }
 
@@ -258,7 +258,7 @@ public final class Bivrotha {
             if (allowed(e.purpose)) items.add(envelope(uuid(), e.name, e.props, e.subject, e.purpose, null));
         }
         if (items.isEmpty()) return 0;
-        deliver("/v1/batch", Map.of("events", items), uuid());
+        deliver(Routes.BATCH, Map.of("events", items), uuid());
         return items.size();
     }
 
@@ -272,7 +272,7 @@ public final class Bivrotha {
             if (!empty(n.phone)) ids.add(ident("phone", n.phone));
         }
         String id = uuid();
-        deliver("/v1/identify", envelope(id, "identify", traits, who, purpose, ids), id);
+        deliver(Routes.IDENTIFY, envelope(id, "identify", traits, who, purpose, ids), id);
         return true;
     }
 
@@ -290,7 +290,7 @@ public final class Bivrotha {
             body.put("purposes", ps);
         }
         if (erase) body.put("erase", true);
-        return (Map<String, Object>) send("POST", "/v1/consent/revoke", body, uuid());
+        return (Map<String, Object>) send("POST", Routes.CONSENT_REVOKE, body, uuid());
     }
 
     private static boolean transientFailure(IOException e) {
@@ -351,7 +351,7 @@ public final class Bivrotha {
     @SuppressWarnings("unchecked")
     public Map<String, Object> refreshFlags() throws IOException {
         Object[] cur = flags;
-        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(baseUrl + "/v1/flags"))
+        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(baseUrl + Routes.FLAGS))
                 .timeout(Duration.ofSeconds(10)).GET());
         if (cur != null && !empty((String) cur[2])) req.header("if-none-match", (String) cur[2]);
         HttpResponse<String> res = exchange(req.build());
@@ -454,7 +454,7 @@ public final class Bivrotha {
         if (!empty(r.catalog)) body.put("catalog", r.catalog);
         if (r.limit != 0) body.put("limit", r.limit);
         if (!empty(r.purpose)) body.put("purpose", r.purpose);
-        return (Map<String, Object>) send("POST", "/v1/recommend", body, null);
+        return (Map<String, Object>) send("POST", Routes.RECOMMEND, body, null);
     }
 
     private static Map<String, Object> ident(String kind, String value) {
