@@ -446,6 +446,14 @@ public final class Bivrotha {
         return (Map<String, Object>) send("GET", path, null, null);
     }
 
+    /** Who or what set each preference value (stated, inferred or network), newest first. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> preferenceHistory(String subject, int limit) throws IOException {
+        String path = "/v1/profiles/" + enc(subject).replace("+", "%20")
+                + "/preferences/history?limit=" + limit;
+        return (Map<String, Object>) send("GET", path, null, null);
+    }
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> recommend(RecommendRequest r) throws IOException {
         Map<String, Object> body = new LinkedHashMap<>(r.extra);
