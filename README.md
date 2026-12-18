@@ -36,20 +36,20 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 
 ## API
 
-| Method                                                   | Does                                                                                                                    |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `Bivrotha.builder()`                                     | `baseUrl`, `apiKey`, `propertyId`, `clientCredentials(id, secret)`, `maxRetries`, `httpClient`, `sleep`                 |
-| `setConsent(String...)`                                  | Granted purposes                                                                                                        |
-| `track(Event)`                                           | `true` if sent                                                                                                          |
-| `batch(List<Event>)`                                     | Number sent                                                                                                             |
-| `identify(Subject, Contact, Map traits, String purpose)` | Links ids, tokenises contacts                                                                                           |
-| `features(subject, patterns, purpose)`                   | Profile features                                                                                                        |
-| `recommend(RecommendRequest)`                            | The one recommend body (`POST /v1/recommend`); `extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules` |
+| Method                                                                                                 | Does                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `Bivrotha.builder()`                                                                                   | `baseUrl`, `apiKey`, `propertyId`, `clientCredentials(id, secret)`, `maxRetries`, `httpClient`, `sleep`                 |
+| `setConsent(String...)`                                                                                | Granted purposes                                                                                                        |
+| `track(Event)`                                                                                         | `true` if sent                                                                                                          |
+| `batch(List<Event>)`                                                                                   | Number sent                                                                                                             |
+| `identify(Subject, Contact, Map traits, String purpose)`                                               | Links ids, tokenises contacts                                                                                           |
+| `features(subject, patterns, purpose)`                                                                 | Profile features                                                                                                        |
+| `recommend(RecommendRequest)`                                                                          | The one recommend body (`POST /v1/recommend`); `extra` carries `strategy`, `itemId`, `candidateIds`, `filters`, `rules` |
 | `flag(key, subject)`, `flagValue(key, subject, fallback, type)`, `flagDecision(...)`, `refreshFlags()` | Local flag evaluation (ruleset v2, `GET /v1/flags`, ETag re-read every `flagsTtl`); needs the `personalization` purpose |
-| `revoke(subject, purposes, erase)` | `POST /v1/consent/revoke`: withdraws purposes (all when null) |
-| `flushOffline()` | With `offlineDir(path)`, transiently failed sends wait in an outbox and replay in order |
-| `tokenUrl(url)` | Client-credentials endpoint, default `https://app.bivrotha.com/api/oauth/token` |
-| `Bivrotha.normalizeContact(Contact)`                     | Email and phone normalisation                                                                                           |
+| `revoke(subject, purposes, erase)`                                                                     | `POST /v1/consent/revoke`: withdraws purposes (all when null)                                                           |
+| `flushOffline()`                                                                                       | With `offlineDir(path)`, transiently failed sends wait in an outbox and replay in order                                 |
+| `tokenUrl(url)`                                                                                        | Client-credentials endpoint, default `https://app.bivrotha.com/api/oauth/token`                                         |
+| `Bivrotha.normalizeContact(Contact)`                                                                   | Email and phone normalisation                                                                                           |
 
 Tests: `gradle test` (JDK 11+).
 
