@@ -108,6 +108,29 @@ public final class Bivrotha {
 
     public static Builder builder() { return new Builder(); }
 
+    /** Used when neither baseUrl nor BIVROTHA_EDGE_URL is set. */
+    public static final String DEFAULT_EDGE_URL = "https://edge.bivrotha.com";
+
+    /**
+     * The variables the CLI, the MCP server and every server SDK share (CLI-1): BIVROTHA_name
+     * wins; NET_name is the deprecated pre-rename spelling. Empty counts as unset; null if none.
+     */
+    public static String envDefault(String name) {
+        return envDefault(name, System::getenv);
+    }
+
+    static String envDefault(String name, java.util.function.UnaryOperator<String> env) {
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        keys.add("BIVROTHA_" + name);
+        keys.add("NET_" + name);
+        if (name.equals("TOKEN")) keys.add("NET_API_TOKEN");
+        for (String k : keys) {
+            String v = env.apply(k);
+            if (v != null && !v.isEmpty()) return v;
+        }
+        return null;
+    }
+
     public static final class Builder {
         private String baseUrl = "";
         private String apiKey;
@@ -151,6 +174,11 @@ public final class Bivrotha {
         public Builder sleep(LongConsumer v) { sleep = v; return this; }
 
         public Bivrotha build() {
+            // Unset baseUrl, apiKey and propertyId come from the variables the CLI reads.
+            if (empty(baseUrl)) baseUrl = envDefault("EDGE_URL");
+            if (empty(baseUrl)) baseUrl = DEFAULT_EDGE_URL;
+            if (empty(apiKey) && empty(clientId)) apiKey = envDefault("API_KEY");
+            if (empty(propertyId)) propertyId = envDefault("PROPERTY_ID");
             if (empty(apiKey) && (empty(clientId) || empty(clientSecret))) {
                 throw new IllegalArgumentException("bivrotha: apiKey or clientId+clientSecret required");
             }
