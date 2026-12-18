@@ -681,6 +681,81 @@ public final class Bivrotha {
         return (Map<String, Object>) send("POST", Routes.RECOMMEND, body, null);
     }
 
+    // ---- Management API (EV-10, REC-3): the host the token URL points at, like the py SDK.
+
+    private String mgmt(String path, Map<String, String> q) {
+        StringBuilder u = new StringBuilder(tokenUrl.split("/api/oauth/token", 2)[0].replaceAll("/+$", ""))
+                .append("/api/v1").append(path);
+        char sep = '?';
+        if (q != null) for (Map.Entry<String, String> e : q.entrySet()) {
+            if (empty(e.getValue())) continue;
+            u.append(sep).append(enc(e.getKey())).append('=').append(enc(e.getValue()));
+            sep = '&';
+        }
+        return u.toString();
+    }
+
+    /** DELETE /events by subject, event id or time range; dryRun counts without deleting. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> deleteEvents(String subject, String eventId, String from, String to,
+                                            String eventName, boolean dryRun) throws IOException {
+        if (empty(subject) && empty(eventId) && empty(from) && empty(to))
+            throw new IllegalArgumentException("subject, eventId or a time range required");
+        Map<String, String> q = new java.util.LinkedHashMap<>();
+        q.put("subject", subject); q.put("eventId", eventId); q.put("from", from); q.put("to", to);
+        q.put("eventName", eventName); q.put("propertyId", propertyId); q.put("dryRun", dryRun ? "true" : null);
+        return (Map<String, Object>) send("DELETE", mgmt("/events", q), null, uuid());
+    }
+
+    /** POST /events/refunds: full refund when amount (a decimal string) is null. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> refund(String eventId, String reason, String amount, String currency) throws IOException {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("eventId", eventId); body.put("reason", reason);
+        if (amount != null) body.put("amount", amount);
+        if (currency != null) body.put("currency", currency);
+        return (Map<String, Object>) send("POST", mgmt("/events/refunds", null), body, uuid());
+    }
+
+    /** GET /events/refunds, optionally for one purchase (eventId may be null). */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> refunds(String eventId) throws IOException {
+        return (Map<String, Object>) send("GET", mgmt("/events/refunds", Collections.singletonMap("eventId", eventId)), null, null);
+    }
+
+    /** PUT /catalogs/items in chunks of 1000. mode "replace" over more than one chunk uses a replace
+     *  session: nothing is deleted until commit; a failed chunk aborts it. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> catalogUpsert(List<Map<String, Object>> items, String catalog, String mode) throws IOException {
+        String cat = catalog == null ? "default" : catalog, m = mode == null ? "upsert" : mode;
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("upserted", 0);
+        if (items.isEmpty()) return out;
+        String url = mgmt("/catalogs/items", null);
+        String rid = null;
+        if (m.equals("replace") && items.size() > 1000)
+            rid = (String) ((Map<String, Object>) send("POST", url + "/replace", Map.of("catalog", cat), uuid())).get("replaceId");
+        long upserted = 0;
+        try {
+            for (int i = 0; i < items.size(); i += 1000) {
+                Map<String, Object> body = new java.util.LinkedHashMap<>();
+                body.put("catalog", cat); body.put("mode", m); body.put("items", items.subList(i, Math.min(i + 1000, items.size())));
+                if (rid != null) body.put("replaceId", rid);
+                Map<String, Object> r = (Map<String, Object>) send("PUT", url, body, uuid());
+                if (r != null && r.get("upserted") instanceof Number) upserted += ((Number) r.get("upserted")).longValue();
+                if (r != null && r.containsKey("deleted")) out.put("deleted", r.get("deleted"));
+            }
+            if (rid != null)
+                out.put("deleted", ((Map<String, Object>) send("POST", url + "/replace/commit",
+                        Map.of("catalog", cat, "replaceId", rid), uuid())).get("deleted"));
+        } catch (IOException | RuntimeException e) {
+            if (rid != null) try { send("DELETE", url + "/replace?replaceId=" + enc(rid), null, null); } catch (IOException ignored) { }
+            throw e;
+        }
+        out.put("upserted", upserted);
+        return out;
+    }
+
     private static Map<String, Object> ident(String kind, String value) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("kind", kind);
@@ -773,7 +848,7 @@ public final class Bivrotha {
     }
 
     private HttpResponse<String> once(String method, String path, String payload, String idem) throws IOException {
-        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(baseUrl + path))
+        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(path.startsWith("http://") || path.startsWith("https://") ? path : baseUrl + path))
                 .timeout(Duration.ofSeconds(10)));
         if (payload != null) req.header("content-type", "application/json");
         if (idem != null) req.header("idempotency-key", idem);
