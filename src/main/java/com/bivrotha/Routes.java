@@ -19,4 +19,9 @@ public final class Routes {
     public static final String VISITOR_TOKENS = "/v1/visitor-tokens";
     public static final String PROFILE_CHANGES = "/v1/profiles/changes";
     public static final String PROFILE_CHANGES_STREAM = "/v1/profiles/changes/stream";
+    public static final String PREFERENCE_HISTORY = "/v1/profiles/{subject}/preferences/history";
+    public static final String ALIAS = "/v1/alias";
+    public static final String EVENT_FATE = "/v1/events/{id}";
+    public static final String GROUP = "/v1/groups/{group}";
+    public static final String MESSAGES = "/v1/profiles/{subject}/messages";
 }

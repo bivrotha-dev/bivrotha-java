@@ -441,9 +441,161 @@ public final class Bivrotha {
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> features(String subject, List<String> patterns, String purpose) throws IOException {
-        String path = "/v1/profiles/" + enc(subject).replace("+", "%20") + "/features?keys="
+        String path = subjectPath(Routes.PROFILE_FEATURES, subject) + "?keys="
                 + enc(String.join(",", patterns)) + "&purpose=" + enc(purpose == null ? "" : purpose);
         return (Map<String, Object>) send("GET", path, null, null);
+    }
+
+    /**
+     * The profile document (PRO-1); an unknown subject is {known: false}, not an error.
+     * include and keys (null = all) narrow it; explain adds why each value is there (PRO-4).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> profile(String subject, String purpose, List<String> include,
+                                       List<String> keys, boolean explain) throws IOException {
+        StringBuilder q = new StringBuilder("?purpose=")
+                .append(enc(empty(purpose) ? "personalization" : purpose));
+        if (include != null && !include.isEmpty()) {
+            q.append("&include=").append(enc(String.join(",", include)));
+        }
+        if (keys != null && !keys.isEmpty()) q.append("&keys=").append(enc(String.join(",", keys)));
+        if (explain) q.append("&explain=1");
+        try {
+            Object out = send("GET", subjectPath(Routes.PROFILE, subject) + q, null, null);
+            return out == null ? new LinkedHashMap<>() : (Map<String, Object>) out;
+        } catch (BivrothaException e) {
+            if (e.status() == 404) return Map.of("known", false);
+            throw e;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getPreferences(String subject) throws IOException {
+        String path = subjectPath(Routes.PROFILE_PREFERENCES, subject);
+        return (Map<String, Object>) send("GET", path, null, null);
+    }
+
+    /** Stated preferences (PREF-1); a null value clears that key. Needs personalization. */
+    public boolean setPreferences(String subject, Map<String, Object> values) throws IOException {
+        if (!allowed("personalization")) return false;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("values", values);
+        send("PUT", subjectPath(Routes.PROFILE_PREFERENCES, subject), body, uuid());
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> clearPreferences(String subject) throws IOException {
+        String path = subjectPath(Routes.PROFILE_PREFERENCES, subject);
+        return (Map<String, Object>) send("DELETE", path, null, null);
+    }
+
+    /**
+     * Joins an anonymous id to an account at login (ID-2) and says what happened: profileId,
+     * merged, accountWasKnown, eventsMoved. null without consent for purpose; a shared-device
+     * clash throws BivrothaException 409 identity_conflict.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> alias(String anonymousId, String accountId, String purpose)
+            throws IOException {
+        if (!allowed(purpose)) return null;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("anonymousId", anonymousId);
+        body.put("accountId", accountId);
+        return (Map<String, Object>) send("POST", Routes.ALIAS, body, null);
+    }
+
+    /** Did it arrive: {event: {id, status, reason, ...}}. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> eventFate(String eventId) throws IOException {
+        String path = Routes.EVENT_FATE.replace("{id}", enc(eventId).replace("+", "%20"));
+        return (Map<String, Object>) send("GET", path, null, null);
+    }
+
+    /** Newest events of the property in any lane, by status and subject (P0-3); nulls left out. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> recentEvents(String status, String subject, Integer limit)
+            throws IOException {
+        StringBuilder q = new StringBuilder();
+        if (status != null) q.append("&status=").append(enc(status));
+        if (subject != null) q.append("&subject=").append(enc(subject));
+        if (limit != null) q.append("&limit=").append(limit);
+        String path = Routes.EVENTS + (q.length() == 0 ? "" : "?" + q.substring(1));
+        return (Map<String, Object>) send("GET", path, null, null);
+    }
+
+    /** Changes after {@code after} (PRO-10): {changes, next}. names "legacy": segment_* kinds. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> changes(String after, String subject, Integer limit, String names)
+            throws IOException {
+        String path = Routes.PROFILE_CHANGES + "?" + changeQuery(after, subject, names)
+                + (limit == null ? "" : "&limit=" + limit);
+        return (Map<String, Object>) send("GET", path, null, null);
+    }
+
+    /**
+     * Follows the SSE change stream, calling onChange per change, reconnecting from the last id
+     * with jittered backoff until stop returns true. A 4xx other than 429 throws.
+     */
+    @SuppressWarnings("unchecked")
+    public void changeStream(String after, String subject, String names,
+                             java.util.function.Consumer<Map<String, Object>> onChange,
+                             java.util.function.BooleanSupplier stop) throws IOException {
+        long backoff = 1000;
+        while (!stop.getAsBoolean()) {
+            String url = baseUrl + Routes.PROFILE_CHANGES_STREAM + "?"
+                    + changeQuery(after, subject, names);
+            HttpRequest req = authorize(HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(90)).header("accept", "text/event-stream"))
+                    .GET().build();
+            try {
+                HttpResponse<java.io.InputStream> res =
+                        http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+                int code = res.statusCode();
+                try (java.io.Reader r =
+                        new java.io.InputStreamReader(res.body(), StandardCharsets.UTF_8)) {
+                    if (code >= 400 && code < 500 && code != 429) {
+                        StringBuilder b = new StringBuilder();
+                        char[] cb = new char[4096];
+                        for (int n; (n = r.read(cb)) > 0; ) b.append(cb, 0, n);
+                        throw new BivrothaException(code, b.toString());
+                    }
+                    Sse parser = new Sse();
+                    char[] cb = new char[8192];
+                    for (int n; code == 200 && !stop.getAsBoolean() && (n = r.read(cb)) > 0; ) {
+                        for (Sse.Event ev : parser.feed(new String(cb, 0, n))) {
+                            if (!ev.event.equals("change")) continue;
+                            Map<String, Object> ch = (Map<String, Object>) Json.parse(ev.data);
+                            after = !ev.id.isEmpty() ? ev.id : String.valueOf(ch.get("id"));
+                            backoff = 1000;
+                            onChange.accept(ch);
+                        }
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException("bivrotha: interrupted");
+            } catch (BivrothaException e) {
+                throw e;
+            } catch (IOException e) {
+                // reconnect below
+            }
+            if (stop.getAsBoolean()) return;
+            sleep.accept(backoff / 2 + (long) (ThreadLocalRandom.current().nextDouble() * backoff));
+            backoff = Math.min(backoff * 2, 30000);
+        }
+    }
+
+    private static String changeQuery(String after, String subject, String names) {
+        StringBuilder q = new StringBuilder();
+        if (after != null) q.append("&after=").append(enc(after));
+        if (subject != null) q.append("&subject=").append(enc(subject));
+        if (names != null) q.append("&names=").append(enc(names));
+        return q.length() == 0 ? "" : q.substring(1);
+    }
+
+    private static String subjectPath(String route, String subject) {
+        return route.replace("{subject}", enc(subject).replace("+", "%20"));
     }
 
     /**
@@ -462,8 +614,7 @@ public final class Bivrotha {
     /** Who or what set each preference value (stated, inferred or network), newest first. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> preferenceHistory(String subject, int limit) throws IOException {
-        String path = "/v1/profiles/" + enc(subject).replace("+", "%20")
-                + "/preferences/history?limit=" + limit;
+        String path = subjectPath(Routes.PREFERENCE_HISTORY, subject) + "?limit=" + limit;
         return (Map<String, Object>) send("GET", path, null, null);
     }
 
@@ -474,7 +625,7 @@ public final class Bivrotha {
     @SuppressWarnings("unchecked")
     public Map<String, Object> setGroup(String groupId, Map<String, Object> update)
             throws IOException {
-        String path = "/v1/groups/" + enc(groupId).replace("+", "%20");
+        String path = Routes.GROUP.replace("{group}", enc(groupId).replace("+", "%20"));
         return (Map<String, Object>) send("PUT", path, update, null);
     }
 
@@ -486,7 +637,7 @@ public final class Bivrotha {
         if (purpose != null) q.append("&purpose=").append(enc(purpose));
         if (after != null) q.append("&after=").append(enc(after));
         if (limit != null) q.append("&limit=").append(limit);
-        String path = "/v1/groups/" + enc(groupId).replace("+", "%20")
+        String path = Routes.GROUP.replace("{group}", enc(groupId).replace("+", "%20"))
                 + (q.length() == 0 ? "" : "?" + q.substring(1));
         return (Map<String, Object>) send("GET", path, null, null);
     }
