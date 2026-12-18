@@ -441,7 +441,7 @@ public final class Bivrotha {
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> features(String subject, List<String> patterns, String purpose) throws IOException {
-        String path = "/v1/profiles/" + enc(subject).replace("+", "%20") + "/features?names="
+        String path = "/v1/profiles/" + enc(subject).replace("+", "%20") + "/features?keys="
                 + enc(String.join(",", patterns)) + "&purpose=" + enc(purpose == null ? "" : purpose);
         return (Map<String, Object>) send("GET", path, null, null);
     }
