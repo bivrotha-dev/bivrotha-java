@@ -61,8 +61,8 @@ class ConformanceTest {
     @TestFactory
     List<DynamicTest> conformance() throws IOException {
         Path p = Path.of("testdata/conformance.json");
-        if (!Files.exists(p)) p = Path.of("../py/conformance.json");
-        Map<String, Object> f = (Map<String, Object>) Json.parse(Files.readString(p));
+        if (!Files.exists(p)) p = Path.of("../conformance.json");
+        Map<String, Object> f = (Map<String, Object>) ((Map<String, Object>) Json.parse(Files.readString(p))).get("server");
         String edgeUrl = System.getenv("BV_EDGE_URL");
         String propId = System.getenv("BV_PROPERTY_ID");
         String propSecret = System.getenv("BV_PROPERTY_SECRET");
