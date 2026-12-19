@@ -33,6 +33,8 @@ public final class Routes {
     public static final String SEGMENT_MEMBERSHIP = "/v1/segments/{segment}/membership/{subject}";
     public static final String CONSENT = "/v1/consent/{subject}";
     public static final String VISITOR_TOKENS_REVOKE = "/v1/visitor-tokens/revoke";
+    public static final String APP_CHALLENGE = "/v1/app-tokens/challenge";
+    public static final String APP_TOKENS = "/v1/app-tokens";
     public static final String STATUS = "/v1/status";
     public static final String EVENT_FATES = "/v1/events/fates";
     public static final String RULES = "/v1/rules";
