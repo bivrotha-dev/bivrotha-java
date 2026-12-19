@@ -34,7 +34,7 @@ public final class Bivrotha {
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public static final String DEFAULT_TOKEN_URL = "https://app.bivrotha.com/api/oauth/token";
     static final String SDK = "bivrotha-java";
-    static final String VERSION = "0.3.0";
+    static final String VERSION = "0.4.0";
 
     private static final Map<String, String> PURPOSES = Map.of(
             "personalization", "PURPOSE_PERSONALIZATION",
