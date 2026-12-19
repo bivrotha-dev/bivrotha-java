@@ -44,6 +44,7 @@ public final class Routes {
     public static final String WHOAMI = "/v1/whoami";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
+    public static final String IMPORT_STATUS = "/v1/import/status";
     public static final String CONSENT_CHANGE = "/v1/consent/changes/{changeId}";
     public static final String HANDOFF_ISSUE = "/v1/handoff/issue";
     public static final String HANDOFF_REDEEM = "/v1/handoff/redeem";
