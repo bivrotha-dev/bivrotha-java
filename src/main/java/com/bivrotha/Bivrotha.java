@@ -8,6 +8,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.LongConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Bivrotha server SDK for Java (JDK only). Mirrors sdk/go and sdk/node.
@@ -80,12 +84,19 @@ public final class Bivrotha {
         public final Map<String, Object> props;
         public final Subject subject;
         public final String purpose;
+        /** W3C trace context (DX-107); sent only when valid, else the request's (see {@link #requestTraceparent}). */
+        public final String traceparent;
 
-        public Event(String name, Map<String, Object> props, Subject subject, String purpose) {
+        public Event(String name, Map<String, Object> props, Subject subject, String purpose, String traceparent) {
             this.name = name;
             this.props = props;
             this.subject = subject;
             this.purpose = purpose;
+            this.traceparent = traceparent;
+        }
+
+        public Event(String name, Map<String, Object> props, Subject subject, String purpose) {
+            this(name, props, subject, purpose, null);
         }
 
         public Event(String name) { this(name, null, null, null); }
@@ -269,6 +280,109 @@ public final class Bivrotha {
         return new Contact(email, phone);
     }
 
+    private static final byte[] DNS_NAMESPACE = java.nio.ByteBuffer.allocate(16)
+            .putLong(0x6ba7b8109dad11d1L).putLong(0x80b400c04fd430c8L).array();
+    private static final Pattern TRACEPARENT =
+            Pattern.compile("^[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$");
+    private static final ThreadLocal<String> REQUEST_TRACEPARENT = new ThreadLocal<>();
+
+    // RFC 4122 name-based UUID, version 5: SHA-1 of the namespace bytes followed by the name.
+    private static byte[] uuid5(byte[] namespace, String name) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            md.update(namespace);
+            md.update(name.getBytes(StandardCharsets.UTF_8));
+            byte[] id = java.util.Arrays.copyOf(md.digest(), 16);
+            id[6] = (byte) ((id[6] & 0x0f) | 0x50);
+            id[8] = (byte) ((id[8] & 0x3f) | 0x80);
+            return id;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // SHA-1 is mandatory in every JDK
+        }
+    }
+
+    /**
+     * A deterministic event id (EV-18): a UUIDv5 whose namespace is UUIDv5(DNS namespace, namespace) and
+     * whose name is the parts joined with U+001F, as UTF-8. Use the ids of the fact itself as the parts,
+     * so every system that reports the fact derives the same id. Parts must not contain U+001F.
+     */
+    public static String eventIdFrom(String namespace, String... parts) {
+        if (empty(namespace)) throw new IllegalArgumentException("eventIdFrom: namespace must be a non-empty string");
+        byte[] b = uuid5(uuid5(DNS_NAMESPACE, namespace), String.join("\u001f", parts));
+        StringBuilder sb = new StringBuilder(36);
+        for (int i = 0; i < 16; i++) {
+            if (i == 4 || i == 6 || i == 8 || i == 10) sb.append('-');
+            sb.append(String.format("%02x", b[i] & 0xff));
+        }
+        return sb.toString();
+    }
+
+    /** The traceparent when it is valid W3C trace context (lowercase hex, version not ff, ids not all zero), else null. */
+    public static String validTraceparent(String v) {
+        if (v == null) return null;
+        Matcher m = TRACEPARENT.matcher(v);
+        if (!m.matches() || v.startsWith("ff-")) return null;
+        if (m.group(1).chars().allMatch(c -> c == '0') || m.group(2).chars().allMatch(c -> c == '0')) return null;
+        return v;
+    }
+
+    /** Closes a {@link #requestTraceparent} scope. */
+    public interface Scope extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /**
+     * Attaches the incoming request's traceparent header to every event tracked on this thread until the
+     * scope is closed (try-with-resources); a per-event traceparent wins, an invalid header is ignored.
+     */
+    public static Scope requestTraceparent(String header) {
+        String prev = REQUEST_TRACEPARENT.get();
+        REQUEST_TRACEPARENT.set(header);
+        return () -> {
+            if (prev == null) REQUEST_TRACEPARENT.remove();
+            else REQUEST_TRACEPARENT.set(prev);
+        };
+    }
+
+    private static void trace(Map<String, Object> env, String perEvent) {
+        String t = validTraceparent(perEvent);
+        if (t == null) t = validTraceparent(REQUEST_TRACEPARENT.get());
+        if (t != null) env.put("traceparent", t);
+    }
+
+    /**
+     * Fields shared by the events of one batch, sent once (EV-20) and applied by the edge to each event
+     * that lacks them. Every field is optional (null = not sent). This client always sends its own
+     * purposes and provenance, so use defaults for context, consentRef and sentAt.
+     */
+    public static final class BatchDefaults {
+        public Map<String, Object> subject;
+        public List<String> purposes;
+        public Map<String, Object> context;
+        /** Client clock at send time (RFC 3339); the edge removes the clock skew from every occurredAt. */
+        public String sentAt;
+        public String consentRef;
+        public Map<String, String> provenance;
+        public Boolean test;
+
+        Map<String, Object> toWire() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            if (subject != null) m.put("subject", subject);
+            if (purposes != null) {
+                List<String> ps = new ArrayList<>();
+                for (String p : purposes) ps.add(PURPOSES.getOrDefault(p, p));
+                m.put("purposes", ps);
+            }
+            if (context != null) m.put("context", context);
+            if (sentAt != null) m.put("sentAt", sentAt);
+            if (consentRef != null) m.put("consentRef", consentRef);
+            if (provenance != null) m.put("provenance", provenance);
+            if (test != null) m.put("test", test);
+            return m;
+        }
+    }
+
     /** UUIDv7 (the edge requires v7 event ids). */
     static String uuid() {
         byte[] b = new byte[16];
@@ -289,19 +403,84 @@ public final class Bivrotha {
     public boolean track(Event e) throws IOException {
         if (!allowed(e.purpose)) return false;
         String id = uuid();
-        deliver(Routes.EVENTS, envelope(id, e.name, e.props, e.subject, e.purpose, null), id);
+        deliver(Routes.EVENTS, envelope(id, e.name, e.props, e.subject, e.purpose, null, e.traceparent), id);
         return true;
+    }
+
+    /**
+     * Sends e now with ?wait=processed (EV-19) and returns its fate: {fate, reached, waitedMs, skipped?,
+     * receipts}. reached false means the wait ran out and the event is still queued; skipped "busy" that the
+     * edge did not wait. null (nothing sent) without consent. timeoutMs 100 to 10000, or 0 for the edge
+     * default (2000). Not kept offline: the answer is the point.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> waitProcessed(Event e, int timeoutMs) throws IOException {
+        if (!allowed(e.purpose)) return null;
+        String id = uuid();
+        String path = Routes.EVENTS + "?wait=processed" + (timeoutMs > 0 ? "&timeoutMs=" + timeoutMs : "");
+        Object r = send("POST", path, envelope(id, e.name, e.props, e.subject, e.purpose, null, e.traceparent), id,
+                timeoutMs > 0 ? timeoutMs : 2000);
+        Map<String, Object> receipts = r instanceof Map ? (Map<String, Object>) r : new LinkedHashMap<>();
+        Object evs = receipts.get("events");
+        Object first = evs instanceof List && !((List<?>) evs).isEmpty() ? ((List<?>) evs).get(0) : null;
+        Object w = receipts.get("wait");
+        Map<?, ?> wait = w instanceof Map ? (Map<?, ?>) w : Map.of();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fate", first instanceof Map ? ((Map<?, ?>) first).get("fate") : null);
+        out.put("reached", Boolean.TRUE.equals(wait.get("reached")));
+        out.put("waitedMs", wait.get("waitedMs") instanceof Number ? wait.get("waitedMs") : 0);
+        if (wait.get("skipped") != null) out.put("skipped", wait.get("skipped"));
+        out.put("receipts", receipts);
+        return out;
     }
 
     /** Sends only consented events and returns how many. */
     public int batch(List<Event> events) throws IOException {
+        return batch(events, null);
+    }
+
+    /** {@link #batch(List)} with fields the events share, sent once in {@code defaults} (EV-20); null for none. */
+    public int batch(List<Event> events, BatchDefaults defaults) throws IOException {
+        Map<String, Object> body = batchBody(events, defaults);
+        if (body == null) return 0;
+        deliver(Routes.BATCH, body, uuid());
+        return ((List<?>) body.get("events")).size();
+    }
+
+    /**
+     * Like {@link #batch(List, BatchDefaults)} but returns the edge's receipts (not kept offline), or null when
+     * no event is consented. Read them with {@link #replayed} and {@link #payloadMismatches}; a duplicate
+     * entry of {@code events} carries payloadMatches, duplicateOf and firstReceivedAt.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> batchReceipts(List<Event> events, BatchDefaults defaults) throws IOException {
+        Map<String, Object> body = batchBody(events, defaults);
+        if (body == null) return null;
+        Object r = send("POST", Routes.BATCH, body, uuid());
+        return r instanceof Map ? (Map<String, Object>) r : new LinkedHashMap<>();
+    }
+
+    /** true when every event of the request was a duplicate: a retry of a request that already landed. */
+    public static boolean replayed(Map<String, Object> receipts) {
+        return receipts != null && Boolean.TRUE.equals(receipts.get("replayed"));
+    }
+
+    /** How many duplicates carry a body that differs from the first one (0 when the edge sent none). */
+    public static int payloadMismatches(Map<String, Object> receipts) {
+        Object n = receipts == null ? null : receipts.get("payloadMismatches");
+        return n instanceof Number ? ((Number) n).intValue() : 0;
+    }
+
+    private Map<String, Object> batchBody(List<Event> events, BatchDefaults defaults) {
         List<Object> items = new ArrayList<>();
         for (Event e : events) {
-            if (allowed(e.purpose)) items.add(envelope(uuid(), e.name, e.props, e.subject, e.purpose, null));
+            if (allowed(e.purpose)) items.add(envelope(uuid(), e.name, e.props, e.subject, e.purpose, null, e.traceparent));
         }
-        if (items.isEmpty()) return 0;
-        deliver(Routes.BATCH, Map.of("events", items), uuid());
-        return items.size();
+        if (items.isEmpty()) return null;
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("events", items);
+        if (defaults != null) body.put("defaults", defaults.toWire());
+        return body;
     }
 
     /** Sends the normalised raw contact over TLS; the edge tokenises it. Contact, traits and purpose may be null. */
@@ -314,7 +493,7 @@ public final class Bivrotha {
             if (!empty(n.phone)) ids.add(ident("phone", n.phone));
         }
         String id = uuid();
-        deliver(Routes.IDENTIFY, envelope(id, "identify", traits, who, purpose, ids), id);
+        deliver(Routes.IDENTIFY, envelope(id, "identify", traits, who, purpose, ids, null), id);
         return true;
     }
 
@@ -333,6 +512,12 @@ public final class Bivrotha {
         }
         if (erase) body.put("erase", true);
         return (Map<String, Object>) send("POST", Routes.CONSENT_REVOKE, body, uuid());
+    }
+
+    /** Stored consent of the person the subject belongs to: GET /v1/consent/{subject} (all linked ids). */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getConsent(String subject) throws IOException {
+        return (Map<String, Object>) send("GET", Routes.CONSENT.replace("{subject}", enc(subject)), null, null);
     }
 
     private static boolean transientFailure(IOException e) {
@@ -539,11 +724,62 @@ public final class Bivrotha {
     @SuppressWarnings("unchecked")
     public Map<String, Object> alias(String anonymousId, String accountId, String purpose)
             throws IOException {
-        if (!allowed(purpose)) return null;
+        if (!allowed(empty(purpose) ? "personalization" : purpose)) return null;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("anonymousId", anonymousId);
         body.put("accountId", accountId);
         return (Map<String, Object>) send("POST", Routes.ALIAS, body, null);
+    }
+
+    /**
+     * Joins many anonymous ids to accounts (POST /v1/alias/batch), 1000 pairs per request (longer lists are
+     * sent in chunks, row {@code index} counting over the whole list). Each pair is a map with anonymousId,
+     * accountId and optionally observedAt (String or Instant; not in the future). Each pair is answered on
+     * its own, so a conflict in one never fails the others; with dryRun nothing is changed. Returns
+     * {results, counts, dryRun}; null (nothing sent) without consent for purpose (default personalization).
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> aliasBatch(List<Map<String, Object>> pairs, boolean dryRun, String purpose)
+            throws IOException {
+        if (!allowed(empty(purpose) ? "personalization" : purpose)) return null;
+        List<Object> rows = new ArrayList<>();
+        Map<String, Object> counts = new LinkedHashMap<>();
+        for (String k : List.of("merged", "linked", "noop", "denied", "conflict", "frozen", "invalid")) counts.put(k, 0L);
+        for (int i = 0; i < pairs.size(); i += 1000) {
+            List<Object> chunk = new ArrayList<>();
+            for (Map<String, Object> p : pairs.subList(i, Math.min(pairs.size(), i + 1000))) {
+                Map<String, Object> w = new LinkedHashMap<>();
+                w.put("anonymousId", p.get("anonymousId"));
+                w.put("accountId", p.get("accountId"));
+                if (p.get("observedAt") != null) w.put("observedAt", p.get("observedAt").toString());
+                chunk.add(w);
+            }
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("pairs", chunk);
+            if (dryRun) body.put("dryRun", true);
+            Object o = send("POST", Routes.ALIAS_BATCH, body, null);
+            Map<String, Object> r = o instanceof Map ? (Map<String, Object>) o : Map.of();
+            if (r.get("results") instanceof List) {
+                for (Object row : (List<?>) r.get("results")) {
+                    Map<String, Object> x = new LinkedHashMap<>((Map<String, Object>) row);
+                    Object ix = x.get("index");
+                    x.put("index", (ix instanceof Number ? ((Number) ix).longValue() : 0L) + i);
+                    rows.add(x);
+                }
+            }
+            if (r.get("counts") instanceof Map) {
+                for (Map.Entry<String, Object> c : ((Map<String, Object>) r.get("counts")).entrySet()) {
+                    if (c.getValue() instanceof Number) {
+                        counts.merge(c.getKey(), ((Number) c.getValue()).longValue(), (a, b) -> (Long) a + (Long) b);
+                    }
+                }
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("results", rows);
+        out.put("counts", counts);
+        out.put("dryRun", dryRun);
+        return out;
     }
 
     /** Did it arrive: {event: {id, status, reason, ...}}. */
@@ -820,6 +1056,66 @@ public final class Bivrotha {
         }
     }
 
+    /** Management jobs: every long-running operation of the API reports its status here. */
+    public Jobs jobs() { return new Jobs(); }
+
+    public final class Jobs {
+        private Jobs() {}
+
+        /** One page, newest first: {items, total, nextCursor}. Query keys: kind, status, limit, cursor. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> list(Map<String, String> query) throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/jobs", query), null, null);
+        }
+
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> get(String id) throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/jobs/" + enc(id), null), null, null);
+        }
+
+        /** Cancels a queued or running job; 409 conflict when it has already ended. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> cancel(String id) throws IOException {
+            return (Map<String, Object>) send("POST", mgmt("/jobs/" + enc(id) + "/cancel", null), null, null);
+        }
+
+        /**
+         * Polls until the job has ended and returns it (succeeded, failed or cancelled: check
+         * {@code status}). Throws code {@code job_wait_timeout} (status 0) after timeoutMs (default 5
+         * minutes); the job keeps running. Null timeoutMs / intervalMs use the defaults.
+         */
+        public Map<String, Object> wait(String id, Long timeoutMs, Long intervalMs) throws IOException {
+            long until = System.nanoTime() + (timeoutMs == null ? 300_000L : timeoutMs) * 1_000_000L;
+            long every = intervalMs == null ? 2000L : intervalMs;
+            for (;;) {
+                Map<String, Object> job = get(id);
+                Object st = job == null ? null : job.get("status");
+                if (!"queued".equals(st) && !"running".equals(st)) return job;
+                long left = (until - System.nanoTime()) / 1_000_000L;
+                if (left <= 0) throw new BivrothaException(0, "", Map.of(), "job_wait_timeout");
+                try {
+                    Thread.sleep(Math.min(every, left));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("bivrotha: interrupted");
+                }
+            }
+        }
+    }
+
+    /** GET /consent/tombstones: whether the subject is erased, and whether the tombstone is still active. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getTombstone(String subject) throws IOException {
+        return (Map<String, Object>) send("GET", mgmt("/consent/tombstones", Map.of("subject", subject)), null, null);
+    }
+
+    /** DELETE /consent/tombstones: lifts the tombstone, with the reason kept in the audit trail. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> liftTombstone(String subject, String reason) throws IOException {
+        return (Map<String, Object>) send("DELETE", mgmt("/consent/tombstones", Map.of("subject", subject)),
+                Map.of("reason", reason), null);
+    }
+
     /** GET /billing: plan, period, usage and devLookups {used, limit}. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> billing() throws IOException {
@@ -903,17 +1199,17 @@ public final class Bivrotha {
         return m;
     }
 
-    /** Builds the proto-JSON event.v1.Envelope. The scoped id falls back to account/anonymous id, then the event id. */
+    /** Builds the proto-JSON event.v1.Envelope. The subject carries the anonymous id and/or the account id; with neither it is empty. */
     private static Map<String, Object> envelope(String id, String name, Map<String, Object> props, Subject who,
-                                                String purpose, List<Object> ids) {
+                                                String purpose, List<Object> ids, String traceparent) {
         if (empty(purpose)) purpose = DEFAULT_PURPOSE;
         purpose = PURPOSES.getOrDefault(purpose, purpose);
         String account = who == null ? null : who.accountId;
         String anon = who == null ? null : who.anonymousId;
-        String scoped = !empty(anon) ? anon : !empty(account) ? account : id;
-
         Map<String, Object> subject = new LinkedHashMap<>();
-        subject.put("propertyIdScoped", scoped);
+        // The anonymous id only when there is one: with accountId alone the edge stores the event
+        // under the account, and an event id must never stand in for a subject.
+        if (!empty(anon)) subject.put("propertyIdScoped", anon);
         if (!empty(account)) subject.put("accountId", account);
         if (ids != null && !ids.isEmpty()) subject.put("identifiers", ids);
 
@@ -926,6 +1222,7 @@ public final class Bivrotha {
         env.put("purposes", List.of(purpose));
         if (props != null && !props.isEmpty()) env.put("attributes", props);
         env.put("provenance", Map.of("sdk", SDK, "sdkVersion", VERSION));
+        trace(env, traceparent);
         return env;
     }
 
@@ -955,13 +1252,18 @@ public final class Bivrotha {
     }
 
     private Object send(String method, String path, Object body, String idem) throws IOException {
+        return send(method, path, body, idem, 0);
+    }
+
+    /** extraMs: extra request time on top of the 10 s timeout, for a write that waits on the edge. */
+    private Object send(String method, String path, Object body, String idem, int extraMs) throws IOException {
         String payload = body == null ? null : Json.write(body);
         for (int attempt = 0; ; attempt++) {
             boolean last = attempt >= maxRetries;
             long waitMs = 0;
             HttpResponse<String> res;
             try {
-                res = once(method, path, payload, idem);
+                res = once(method, path, payload, idem, extraMs);
             } catch (InterruptedIOException e) {
                 throw e;
             } catch (BivrothaException e) {
@@ -983,7 +1285,8 @@ public final class Bivrotha {
                         return null; // writes ignore the body; reads of a non-JSON 2xx yield null
                     }
                 }
-                BivrothaException e = BivrothaException.of(status, res.body());
+                BivrothaException e = BivrothaException.of(status, res.body(), retryAfter(res));
+                // erase_rate_limited is not retryable: its Retry-After can be most of an hour
                 if (!e.retryable() || last) throw e;
                 waitMs = e.retryAfter() * 1000;
             }
@@ -991,9 +1294,17 @@ public final class Bivrotha {
         }
     }
 
-    private HttpResponse<String> once(String method, String path, String payload, String idem) throws IOException {
+    private static Integer retryAfter(HttpResponse<String> res) {
+        try {
+            return res.headers().firstValue("retry-after").map(v -> Integer.valueOf(v.trim())).orElse(null);
+        } catch (NumberFormatException e) {
+            return null; // an HTTP date: not a seconds count
+        }
+    }
+
+    private HttpResponse<String> once(String method, String path, String payload, String idem, int extraMs) throws IOException {
         HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(path.startsWith("http://") || path.startsWith("https://") ? path : baseUrl + path))
-                .timeout(Duration.ofSeconds(10)));
+                .timeout(Duration.ofSeconds(10).plusMillis(extraMs)));
         if (payload != null) req.header("content-type", "application/json");
         if (idem != null) req.header("idempotency-key", idem);
         req.method(method, payload == null ? HttpRequest.BodyPublishers.noBody()

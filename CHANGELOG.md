@@ -4,9 +4,34 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- `jobs()`: `list(query)`, `get(id)`, `cancel(id)` and `wait(id, timeoutMs, intervalMs)` for the
+  management jobs routes; `wait` throws code `job_wait_timeout` (status 0) when the time is up.
+- `getConsent(subject)`: `GET /v1/consent/{subject}`, the stored consent of the person the subject
+  belongs to (all linked ids).
+- `getTombstone(subject)` and `liftTombstone(subject, reason)`.
+- `BivrothaException.retryAfter()`: the Retry-After seconds of a 429. `erase_rate_limited` (the key's
+  hourly cap on erasures) is thrown at once and is not retryable.
+- `aliasBatch(pairs, dryRun, purpose)`: `POST /v1/alias/batch`, 1000 pairs per request, per-pair status,
+  `observedAt`, `dryRun`; null (nothing sent) without personalization consent. `alias` now also
+  defaults to the personalization purpose.
+- `Bivrotha.eventIdFrom(namespace, parts...)`: deterministic UUIDv5 event ids (EV-18).
+- `waitProcessed(event, timeoutMs)`: `POST /v1/events?wait=processed`; returns `{fate, reached, waitedMs,
+  skipped?, receipts}`.
+- `Bivrotha.BatchDefaults` and `batch(events, defaults)`: fields the events share, sent once (EV-20).
+- `batchReceipts(events, defaults)` returns the edge receipts; `Bivrotha.replayed(receipts)` and
+  `Bivrotha.payloadMismatches(receipts)` read them. A duplicate entry carries `payloadMatches`,
+  `duplicateOf` and `firstReceivedAt`.
+- W3C trace context (DX-107): `Event.traceparent` and `Bivrotha.requestTraceparent(header)` (a
+  try-with-resources scope) attach a valid `traceparent` to the event; `Bivrotha.validTraceparent(v)`
+  is the check. An invalid value is never sent. The active OpenTelemetry span is not read.
+
 ### Changed
 
 - Warns once when the `apiKey` does not start with `bvk_` (`expected a bvk_ secret key`). The key is never printed.
+- A server event with only an account id sends `subject {accountId}` and no `propertyIdScoped`; the
+  event id never stands in for a subject.
 
 ## [0.4.1] - 2026-12-19
 
@@ -37,7 +62,6 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 - `Bivrotha.builder().build()` reads `BIVROTHA_EDGE_URL`, `BIVROTHA_API_KEY` and
   `BIVROTHA_PROPERTY_ID` when unset (`NET_*` still work); `Bivrotha.envDefault(name)`.
-
 - `profile` (include, keys, explain), `get/set/clearPreferences`, `alias` (merge result),
   `eventFate`, `recentEvents`, `changes` and `changeStream` (SSE, `names` = legacy).
 - `features` sends `keys=`; routes come from the generated `Routes` class.

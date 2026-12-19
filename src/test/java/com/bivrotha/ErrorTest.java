@@ -40,4 +40,14 @@ class ErrorTest {
         assertTrue(old.retryable());
         assertEquals(0, old.retryAfter());
     }
+
+    @Test
+    void eraseRateLimitedIsNotRetryableAndCarriesRetryAfter() {
+        BivrothaException e = BivrothaException.of(429, "{\"error\":\"erase_rate_limited\"}", 1800);
+        assertEquals("erase_rate_limited", e.code());
+        assertEquals(1800, e.retryAfter());
+        assertFalse(e.retryable());
+        assertTrue(BivrothaException.of(429, "{}", 5).retryable());
+        assertEquals(5, BivrothaException.of(503, "{}", 5).retryAfter());
+    }
 }

@@ -52,8 +52,18 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 | `Bivrotha.normalizeContact(Contact)`                                                                   | Email and phone normalisation                                                                                                     |
 | `lookalike(context, options)`, `lookalikeScore(seed, options)`                                         | `POST /v1/lookalike`, `POST /v1/lookalike/score`; a known user needs a secret key (else `ForbiddenException`, code `server_only`) |
 | `aspects().list/all/get/domains/setOverride/clearOverride`                                             | Aspect catalogue (management API, `/api/v1/aspects`); `all` is a lazy `Stream`                                                    |
+| `getConsent(subject)`                                                                                  | `GET /v1/consent/{subject}`: stored consent of the person the subject belongs to (all linked ids)                                 |
+| `jobs().list/get/cancel/wait`                                                                          | Management jobs (`/api/v1/jobs`); `wait` polls until the job has ended                                                            |
 | `paginate(path, query)`                                                                                | Lazy `Stream` over every item of any management list (`nextCursor` followed, sort kept)                                           |
 | `billing()`, `installVocabulary(version, merge)`                                                       | `GET /billing` (with `devLookups`), `POST /schemas/vocabulary`                                                                    |
+
+More writes:
+
+- `aliasBatch(pairs, dryRun, purpose)`: `POST /v1/alias/batch`, up to 1000 pairs per request (longer lists are chunked); each pair is a map `{anonymousId, accountId, observedAt?}`; returns `{results, counts, dryRun}`, or null without personalization consent.
+- `Bivrotha.eventIdFrom("orders", "shop-1", "o-1")`: the same facts give the same UUIDv5 event id in every SDK (EV-18).
+- `waitProcessed(event, timeoutMs)`: sends now with `?wait=processed` and returns `{fate, reached, waitedMs, skipped?, receipts}`; `reached` false means the wait ran out and the event is still queued.
+- `batch(events, batchDefaults)` / `batchReceipts(events, batchDefaults)`: `BatchDefaults` (subject, purposes, context, sentAt, consentRef, provenance, test) is sent once. `batchReceipts` returns the edge receipts: read `Bivrotha.replayed(r)` and `Bivrotha.payloadMismatches(r)`; a duplicate entry of `r.get("events")` has `payloadMatches`, `duplicateOf` and `firstReceivedAt`.
+- Trace context: `new Event(name, props, subject, purpose, traceparent)` or `try (Bivrotha.Scope s = Bivrotha.requestTraceparent(header)) { ... }` attaches a valid W3C `traceparent` to the events; an invalid one (`Bivrotha.validTraceparent` returns null) is not sent.
 
 Errors: `BivrothaException` (`status()`, `code()`, `fields()`); subtypes `PlanUpgradeRequiredException` (402,
 `requiredPlan()`), `InvalidCursorException` (code `invalid_cursor`: restart without the cursor), `ForbiddenException` (403).
