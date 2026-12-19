@@ -60,8 +60,6 @@ Errors: `BivrothaException` (`status()`, `code()`, `fields()`); subtypes `PlanUp
 
 Tests: `gradle test` (JDK 11+).
 
-## Rules that apply to every call
-
 ## Compatibility and support
 
 - Feature support across every SDK: [SDK support matrix](SUPPORT-MATRIX.md). Every SDK runs the one shared conformance file (`sdk/conformance.json`, `testdata/conformance.json` in this repo): consent gating, batching, retries, UUIDv7 ids, purposes.
