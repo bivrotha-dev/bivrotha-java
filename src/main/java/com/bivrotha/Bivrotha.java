@@ -332,8 +332,7 @@ public final class Bivrotha {
     }
 
     private static boolean transientFailure(IOException e) {
-        return !(e instanceof BivrothaException) || ((BivrothaException) e).status() == 408
-                || ((BivrothaException) e).status() == 429 || ((BivrothaException) e).status() >= 500;
+        return !(e instanceof BivrothaException) || ((BivrothaException) e).retryable();
     }
 
     /** POST with retries; with an offline dir a transient failure is kept on disk instead of thrown. */
@@ -955,13 +954,15 @@ public final class Bivrotha {
         String payload = body == null ? null : Json.write(body);
         for (int attempt = 0; ; attempt++) {
             boolean last = attempt >= maxRetries;
+            long waitMs = 0;
             HttpResponse<String> res;
             try {
                 res = once(method, path, payload, idem);
             } catch (InterruptedIOException e) {
                 throw e;
             } catch (BivrothaException e) {
-                if (last || !(e.status() == 429 || e.status() >= 500)) throw e;
+                if (last || !e.retryable()) throw e;
+                waitMs = e.retryAfter() * 1000;
                 res = null;
             } catch (IOException e) {
                 if (last) throw e;
@@ -978,9 +979,11 @@ public final class Bivrotha {
                         return null; // writes ignore the body; reads of a non-JSON 2xx yield null
                     }
                 }
-                if (!(status == 429 || status >= 500) || last) throw BivrothaException.of(status, res.body());
+                BivrothaException e = BivrothaException.of(status, res.body());
+                if (!e.retryable() || last) throw e;
+                waitMs = e.retryAfter() * 1000;
             }
-            sleep.accept((long) (ThreadLocalRandom.current().nextDouble() * Math.min(5000, 100 * Math.pow(2, attempt))));
+            sleep.accept(Math.max(waitMs, (long) (ThreadLocalRandom.current().nextDouble() * Math.min(5000, 100 * Math.pow(2, attempt)))));
         }
     }
 

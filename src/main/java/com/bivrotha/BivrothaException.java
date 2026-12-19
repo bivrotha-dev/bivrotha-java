@@ -9,7 +9,7 @@ import java.util.Map;
 /**
  * Thrown for non-retryable (or exhausted) HTTP failures. {@link #code()}, {@link #fields()},
  * {@link #requestId()} and {@link #docs()} come from the API error shape
- * {@code {error, message, fields:[{path, rule}], requestId, docs}}.
+ * {@code {error, message, fields:[{path, rule}], requestId, docs, retryable, retryAfter}}.
  */
 public class BivrothaException extends IOException {
     private final int status;
@@ -18,6 +18,8 @@ public class BivrothaException extends IOException {
     private final List<Map<String, Object>> fields;
     private final String requestId;
     private final String docs;
+    private final Boolean bodyRetryable;
+    private final long retryAfter;
 
     public BivrothaException(int status, String body) {
         this(status, body == null ? "" : body, parseObject(body == null ? "" : body), null);
@@ -30,6 +32,9 @@ public class BivrothaException extends IOException {
         this.code = code != null ? code : codeOf(status, j);
         this.requestId = str(j.get("requestId"));
         this.docs = str(j.get("docs"));
+        this.bodyRetryable = j.get("retryable") instanceof Boolean ? (Boolean) j.get("retryable") : null;
+        this.retryAfter = j.get("retryAfter") instanceof Number && ((Number) j.get("retryAfter")).doubleValue() > 0
+                ? (long) Math.ceil(((Number) j.get("retryAfter")).doubleValue()) : 0;
         List<Map<String, Object>> fs = new ArrayList<>();
         if (j.get("fields") instanceof List) {
             for (Object f : (List<?>) j.get("fields")) {
@@ -97,6 +102,11 @@ public class BivrothaException extends IOException {
 
     public String docs() { return docs; }
 
-    /** True for 408, 429 and 5xx. */
-    public boolean retryable() { return status == 408 || status == 429 || status >= 500; }
+    /** The body's {@code retryable} when the server sent it, else true for 408, 429 and 5xx. */
+    public boolean retryable() {
+        return bodyRetryable != null ? bodyRetryable : status == 408 || status == 429 || status >= 500;
+    }
+
+    /** Seconds to wait before trying again, from the body's {@code retryAfter}; 0 when it names none. */
+    public long retryAfter() { return retryAfter; }
 }

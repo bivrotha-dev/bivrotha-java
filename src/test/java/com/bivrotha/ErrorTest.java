@@ -26,4 +26,18 @@ class ErrorTest {
         assertEquals("http_503", e.code());
         assertTrue(e.retryable());
     }
+
+    @Test
+    void retryableAndRetryAfterComeFromTheBody() {
+        BivrothaException limited = new BivrothaException(429,
+                "{\"error\":\"rate_limited\",\"retryable\":true,\"retryAfter\":12}");
+        assertTrue(limited.retryable());
+        assertEquals(12, limited.retryAfter());
+        assertFalse(new BivrothaException(503,
+                "{\"error\":\"profile_unavailable\",\"retryable\":false}").retryable());
+        assertTrue(new BivrothaException(400, "{\"error\":\"x\",\"retryable\":true}").retryable());
+        BivrothaException old = new BivrothaException(502, "{\"error\":\"upstream_error\"}");
+        assertTrue(old.retryable());
+        assertEquals(0, old.retryAfter());
+    }
 }
