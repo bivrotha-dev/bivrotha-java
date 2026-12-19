@@ -80,14 +80,14 @@ class ConformanceTest {
         return tests;
     }
 
-    private static Map<String, Object> section(String name) throws IOException {
+    static Map<String, Object> section(String name) throws IOException {
         Path p = Path.of("testdata/conformance.json");
         if (!Files.exists(p)) p = Path.of("../conformance.json");
         return (Map<String, Object>) ((Map<String, Object>) Json.parse(Files.readString(p))).get(name);
     }
 
     /** A fake edge answering `responses` ({status, headers?, body}) in order; records method, raw path and body. */
-    private static final class FakeEdge {
+    static final class FakeEdge {
         final List<Map<String, Object>> seen = Collections.synchronizedList(new ArrayList<>());
         final HttpServer srv;
 
@@ -98,6 +98,7 @@ class ConformanceTest {
                 Map<String, Object> s = new java.util.LinkedHashMap<>();
                 s.put("method", ex.getRequestMethod());
                 s.put("path", ex.getRequestURI().getRawPath());
+                s.put("query", ex.getRequestURI().getRawQuery() == null ? "" : ex.getRequestURI().getRawQuery());
                 s.put("body", b.length == 0 ? null : Json.parse(new String(b, StandardCharsets.UTF_8)));
                 seen.add(s);
                 Map<String, Object> r = responses.get(Math.min(seen.size(), responses.size()) - 1);

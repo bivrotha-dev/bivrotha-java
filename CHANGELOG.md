@@ -14,6 +14,20 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 - `BivrothaException.retryAfter()`: the Retry-After seconds of a 429. `erase_rate_limited` (the key's
   hourly cap on erasures) is thrown at once and is not retryable.
 
+- `aliasBatch(pairs, dryRun, purpose)`: `POST /v1/alias/batch`, 1000 pairs per request, per-pair status,
+  `observedAt`, `dryRun`; null (nothing sent) without personalization consent. `alias` now also
+  defaults to the personalization purpose.
+- `Bivrotha.eventIdFrom(namespace, parts...)`: deterministic UUIDv5 event ids (EV-18).
+- `waitProcessed(event, timeoutMs)`: `POST /v1/events?wait=processed`; returns `{fate, reached, waitedMs,
+  skipped?, receipts}`.
+- `Bivrotha.BatchDefaults` and `batch(events, defaults)`: fields the events share, sent once (EV-20).
+- `batchReceipts(events, defaults)` returns the edge receipts; `Bivrotha.replayed(receipts)` and
+  `Bivrotha.payloadMismatches(receipts)` read them. A duplicate entry carries `payloadMatches`,
+  `duplicateOf` and `firstReceivedAt`.
+- W3C trace context (DX-107): `Event.traceparent` and `Bivrotha.requestTraceparent(header)` (a
+  try-with-resources scope) attach a valid `traceparent` to the event; `Bivrotha.validTraceparent(v)`
+  is the check. An invalid value is never sent. The active OpenTelemetry span is not read.
+
 ### Changed
 
 - Warns once when the `apiKey` does not start with `bvk_` (`expected a bvk_ secret key`). The key is never printed.
