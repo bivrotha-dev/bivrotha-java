@@ -40,6 +40,7 @@ public final class Routes {
     public static final String WHOAMI = "/v1/whoami";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
+    public static final String CONSENT_CHANGE = "/v1/consent/changes/{changeId}";
 }
 
 /** Regional edge base URLs, by `region` option value. */
