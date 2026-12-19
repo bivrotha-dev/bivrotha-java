@@ -34,6 +34,9 @@ public final class Routes {
     public static final String CONSENT = "/v1/consent/{subject}";
     public static final String STATUS = "/v1/status";
     public static final String EVENT_FATES = "/v1/events/fates";
+    public static final String WHOAMI = "/v1/whoami";
+    public static final String PROFILE_WEARERS = "/v1/profiles/{subject}/wearers";
+    public static final String PROFILE_WEARER = "/v1/profiles/{subject}/wearers/{wearer}";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
 }
