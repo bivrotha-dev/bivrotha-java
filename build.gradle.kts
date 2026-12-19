@@ -1,7 +1,7 @@
 plugins { `java-library`; `maven-publish`; signing }
 
 group = "com.bivrotha"
-version = "0.4.0"
+version = "0.4.1"
 
 repositories { mavenCentral() }
 

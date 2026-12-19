@@ -23,6 +23,13 @@ import org.junit.jupiter.api.function.ThrowingSupplier;
 /** The management section of sdk/conformance.json against a recording app host. */
 @SuppressWarnings("unchecked")
 class ManagementTest {
+    @org.junit.jupiter.api.Test
+    void mgmtSendsOrgFirst() {
+        Bivrotha c = Bivrotha.builder().apiKey("k").tokenUrl("https://m.invalid/api/oauth/token").org("o1").build();
+        assertEquals("https://m.invalid/api/v1/catalogs/items/replace?orgId=o1&replaceId=r",
+                c.mgmt("/catalogs/items/replace", Map.of("replaceId", "r")));
+    }
+
     @TestFactory
     List<DynamicTest> conformance() throws Exception {
         Path p = Path.of("testdata/conformance.json");

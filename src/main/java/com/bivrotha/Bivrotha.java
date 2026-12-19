@@ -34,7 +34,7 @@ public final class Bivrotha {
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public static final String DEFAULT_TOKEN_URL = "https://app.bivrotha.com/api/oauth/token";
     static final String SDK = "bivrotha-java";
-    static final String VERSION = "0.4.0";
+    static final String VERSION = "0.4.1";
 
     private static final Map<String, String> PURPOSES = Map.of(
             "personalization", "PURPOSE_PERSONALIZATION",
@@ -148,6 +148,7 @@ public final class Bivrotha {
         private Duration flagsTtl = Duration.ofSeconds(30);
         private String environment;
         private java.nio.file.Path offlineDir;
+        private String org;
 
         private Builder() {}
 
@@ -159,6 +160,8 @@ public final class Bivrotha {
         public Builder environment(String v) { environment = v; return this; }
         /** Keeps sends that fail transiently in an outbox file here, replayed in order. */
         public Builder offlineDir(java.nio.file.Path v) { offlineDir = v; return this; }
+        /** Sent as ?orgId on management calls, for tokens that reach several orgs; default BIVROTHA_ORG. */
+        public Builder org(String v) { org = v; return this; }
 
         public Builder baseUrl(String v) { baseUrl = v; return this; }
 
@@ -183,6 +186,7 @@ public final class Bivrotha {
             if (empty(baseUrl)) baseUrl = DEFAULT_EDGE_URL;
             if (empty(apiKey) && empty(clientId)) apiKey = envDefault("API_KEY");
             if (empty(propertyId)) propertyId = envDefault("PROPERTY_ID");
+            if (empty(org)) org = envDefault("ORG");
             if (empty(apiKey) && (empty(clientId) || empty(clientSecret))) {
                 throw new IllegalArgumentException("bivrotha: apiKey or clientId+clientSecret required");
             }
@@ -195,6 +199,7 @@ public final class Bivrotha {
     private final String clientId;
     private final String clientSecret;
     private final String propertyId;
+    private final String org;
     private final int maxRetries;
     private final HttpClient http;
     private final LongConsumer sleep;
@@ -220,6 +225,7 @@ public final class Bivrotha {
         clientId = b.clientId;
         clientSecret = b.clientSecret;
         propertyId = empty(b.propertyId) ? null : b.propertyId;
+        org = b.org;
         tokenUrl = b.tokenUrl;
         flagsTtl = b.flagsTtl;
         environment = b.environment;
@@ -718,10 +724,11 @@ public final class Bivrotha {
 
     // ---- Management API (EV-10, REC-3): the host the token URL points at, like the py SDK.
 
-    private String mgmt(String path, Map<String, String> q) {
+    String mgmt(String path, Map<String, String> q) {
         StringBuilder u = new StringBuilder(tokenUrl.split("/api/oauth/token", 2)[0].replaceAll("/+$", ""))
                 .append("/api/v1").append(path);
         char sep = '?';
+        if (!empty(org)) { u.append("?orgId=").append(enc(org)); sep = '&'; } // orgId first, like the py SDK
         if (q != null) for (Map.Entry<String, String> e : q.entrySet()) {
             if (empty(e.getValue())) continue;
             u.append(sep).append(enc(e.getKey())).append('=').append(enc(e.getValue()));
@@ -864,7 +871,7 @@ public final class Bivrotha {
         String url = mgmt("/catalogs/items", null);
         String rid = null;
         if (m.equals("replace") && items.size() > 1000)
-            rid = (String) ((Map<String, Object>) send("POST", url + "/replace", Map.of("catalog", cat), uuid())).get("replaceId");
+            rid = (String) ((Map<String, Object>) send("POST", mgmt("/catalogs/items/replace", null), Map.of("catalog", cat), uuid())).get("replaceId");
         long upserted = 0;
         try {
             for (int i = 0; i < items.size(); i += 1000) {
@@ -876,10 +883,10 @@ public final class Bivrotha {
                 if (r != null && r.containsKey("deleted")) out.put("deleted", r.get("deleted"));
             }
             if (rid != null)
-                out.put("deleted", ((Map<String, Object>) send("POST", url + "/replace/commit",
+                out.put("deleted", ((Map<String, Object>) send("POST", mgmt("/catalogs/items/replace/commit", null),
                         Map.of("catalog", cat, "replaceId", rid), uuid())).get("deleted"));
         } catch (IOException | RuntimeException e) {
-            if (rid != null) try { send("DELETE", url + "/replace?replaceId=" + enc(rid), null, null); } catch (IOException ignored) { }
+            if (rid != null) try { send("DELETE", mgmt("/catalogs/items/replace", Map.of("replaceId", rid)), null, null); } catch (IOException ignored) { }
             throw e;
         }
         out.put("upserted", upserted);
