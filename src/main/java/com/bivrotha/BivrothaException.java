@@ -18,18 +18,24 @@ public class BivrothaException extends IOException {
     private final List<Map<String, Object>> fields;
     private final String requestId;
     private final String docs;
+    private final Integer retryAfter;
 
     public BivrothaException(int status, String body) {
         this(status, body == null ? "" : body, parseObject(body == null ? "" : body), null);
     }
 
     BivrothaException(int status, String body, Map<?, ?> j, String code) {
+        this(status, body, j, code, null);
+    }
+
+    BivrothaException(int status, String body, Map<?, ?> j, String code, Integer retryAfter) {
         super("bivrotha: http " + status + " " + (code != null ? code : codeOf(status, j)) + ": " + messageOf(status, body, j));
         this.status = status;
         this.body = body;
         this.code = code != null ? code : codeOf(status, j);
         this.requestId = str(j.get("requestId"));
         this.docs = str(j.get("docs"));
+        this.retryAfter = retryAfter;
         List<Map<String, Object>> fs = new ArrayList<>();
         if (j.get("fields") instanceof List) {
             for (Object f : (List<?>) j.get("fields")) {
@@ -55,6 +61,14 @@ public class BivrothaException extends IOException {
         }
         if (status == 403) return new ForbiddenException(status, b, j);
         return new BivrothaException(status, b, j, null);
+    }
+
+    /** As {@link #of(int, String)}, with the Retry-After seconds of the response (null when absent). */
+    public static BivrothaException of(int status, String body, Integer retryAfter) {
+        String b = body == null ? "" : body;
+        Map<?, ?> j = parseObject(b);
+        if (retryAfter != null && status == 429) return new BivrothaException(status, b, j, null, retryAfter);
+        return of(status, b);
     }
 
     static Map<?, ?> parseObject(String body) {
@@ -97,6 +111,15 @@ public class BivrothaException extends IOException {
 
     public String docs() { return docs; }
 
-    /** True for 408, 429 and 5xx. */
-    public boolean retryable() { return status == 408 || status == 429 || status >= 500; }
+    /** Seconds the server asked us to wait (Retry-After), or null. */
+    public Integer retryAfter() { return retryAfter; }
+
+    /**
+     * True for 408, 429 and 5xx. Not {@code erase_rate_limited}: that 429 is the key's hourly cap on
+     * erasures, so it is thrown at once with {@link #retryAfter()} set.
+     */
+    public boolean retryable() {
+        if ("erase_rate_limited".equals(code)) return false;
+        return status == 408 || status == 429 || status >= 500;
+    }
 }

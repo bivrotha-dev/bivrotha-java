@@ -26,4 +26,13 @@ class ErrorTest {
         assertEquals("http_503", e.code());
         assertTrue(e.retryable());
     }
+
+    @Test
+    void eraseRateLimitedIsNotRetryableAndCarriesRetryAfter() {
+        BivrothaException e = BivrothaException.of(429, "{\"error\":\"erase_rate_limited\"}", 1800);
+        assertEquals("erase_rate_limited", e.code());
+        assertEquals(1800, e.retryAfter().intValue());
+        assertFalse(e.retryable());
+        assertTrue(BivrothaException.of(429, "{}", 5).retryable());
+    }
 }

@@ -30,15 +30,40 @@ class ManagementTest {
                 c.mgmt("/catalogs/items/replace", Map.of("replaceId", "r")));
     }
 
+    @org.junit.jupiter.api.Test
+    void jobsWaitTimesOutWhileTheJobIsStillRunning() throws Exception {
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/", ex -> {
+            byte[] b = "{\"id\":\"j1\",\"kind\":\"events.import\",\"status\":\"running\"}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(b);
+            }
+        });
+        srv.start();
+        try {
+            String host = "http://127.0.0.1:" + srv.getAddress().getPort();
+            Bivrotha cl = Bivrotha.builder().baseUrl(host).tokenUrl(host + "/api/oauth/token").apiKey("k").build();
+            BivrothaException e = assertThrows(BivrothaException.class, () -> cl.jobs().wait("j1", 20L, 1L));
+            assertEquals("job_wait_timeout", e.code());
+            assertEquals(0, e.status());
+        } finally {
+            srv.stop(0);
+        }
+    }
+
     @TestFactory
     List<DynamicTest> conformance() throws Exception {
         Path p = Path.of("testdata/conformance.json");
         if (!Files.exists(p)) p = Path.of("../conformance.json");
-        Map<String, Object> f = (Map<String, Object>) ((Map<String, Object>) Json.parse(Files.readString(p))).get("management");
+        Map<String, Object> all = (Map<String, Object>) Json.parse(Files.readString(p));
         List<DynamicTest> tests = new ArrayList<>();
-        for (Object o : (List<Object>) f.get("cases")) {
-            Map<String, Object> c = (Map<String, Object>) o;
-            tests.add(DynamicTest.dynamicTest((String) c.get("name"), () -> run(c)));
+        for (String section : List.of("management", "jobs")) {
+            Map<String, Object> f = (Map<String, Object>) all.get(section);
+            for (Object o : (List<Object>) f.get("cases")) {
+                Map<String, Object> c = (Map<String, Object>) o;
+                tests.add(DynamicTest.dynamicTest((String) c.get("name"), () -> run(c)));
+            }
         }
         return tests;
     }
@@ -100,6 +125,14 @@ class ManagementTest {
                     case "billing": return cl.billing();
                     case "vocabulary.install":
                         return cl.installVocabulary((String) call.get("version"), Boolean.TRUE.equals(call.get("merge")));
+                    case "tombstone.get": return cl.getTombstone((String) call.get("subject"));
+                    case "tombstone.lift": return cl.liftTombstone((String) call.get("subject"), (String) call.get("reason"));
+                    case "jobs.list": return cl.jobs().list(strs(call, "kind", "status", "limit", "cursor"));
+                    case "jobs.get": return cl.jobs().get((String) call.get("id"));
+                    case "jobs.cancel": return cl.jobs().cancel((String) call.get("id"));
+                    case "jobs.wait": return cl.jobs().wait((String) call.get("id"),
+                            call.get("timeoutMs") == null ? null : ((Number) call.get("timeoutMs")).longValue(),
+                            call.get("intervalMs") == null ? null : ((Number) call.get("intervalMs")).longValue());
                     default: throw new IllegalArgumentException("unknown op " + call.get("op"));
                 }
             };
