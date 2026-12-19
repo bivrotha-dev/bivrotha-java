@@ -13,7 +13,6 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 - `getTombstone(subject)` and `liftTombstone(subject, reason)`.
 - `BivrothaException.retryAfter()`: the Retry-After seconds of a 429. `erase_rate_limited` (the key's
   hourly cap on erasures) is thrown at once and is not retryable.
-
 - `aliasBatch(pairs, dryRun, purpose)`: `POST /v1/alias/batch`, 1000 pairs per request, per-pair status,
   `observedAt`, `dryRun`; null (nothing sent) without personalization consent. `alias` now also
   defaults to the personalization purpose.
@@ -63,7 +62,6 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 - `Bivrotha.builder().build()` reads `BIVROTHA_EDGE_URL`, `BIVROTHA_API_KEY` and
   `BIVROTHA_PROPERTY_ID` when unset (`NET_*` still work); `Bivrotha.envDefault(name)`.
-
 - `profile` (include, keys, explain), `get/set/clearPreferences`, `alias` (merge result),
   `eventFate`, `recentEvents`, `changes` and `changeStream` (SSE, `names` = legacy).
 - `features` sends `keys=`; routes come from the generated `Routes` class.
