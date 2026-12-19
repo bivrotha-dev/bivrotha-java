@@ -33,4 +33,5 @@ public final class Routes {
     public static final String SEGMENT_MEMBERSHIP = "/v1/segments/{segment}/membership/{subject}";
     public static final String CONSENT = "/v1/consent/{subject}";
     public static final String EVENT_FATES = "/v1/events/fates";
+    public static final String RULES = "/v1/rules";
 }
