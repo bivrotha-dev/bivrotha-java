@@ -38,11 +38,15 @@ public final class Routes {
     public static final String STATUS = "/v1/status";
     public static final String EVENT_FATES = "/v1/events/fates";
     public static final String RULES = "/v1/rules";
+    public static final String LIMITS = "/v1/limits";
     public static final String ALIAS_BATCH = "/v1/alias/batch";
+    public static final String PREDICTION_SCORES_LOOKUP = "/v1/predictions/scores/lookup";
     public static final String WHOAMI = "/v1/whoami";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
     public static final String CONSENT_CHANGE = "/v1/consent/changes/{changeId}";
+    public static final String HANDOFF_ISSUE = "/v1/handoff/issue";
+    public static final String HANDOFF_REDEEM = "/v1/handoff/redeem";
 }
 
 /** Regional edge base URLs, by `region` option value. */
