@@ -17,4 +17,19 @@ class EnvTest {
         assertEquals("legacy", Bivrotha.envDefault("TOKEN", env::get));
         assertNull(Bivrotha.envDefault("ORG", Map.of("BIVROTHA_ORG", "")::get));
     }
+
+    @Test
+    void apiKeyPrefixWarnsOnce() {
+        java.io.PrintStream prev = System.err;
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        System.setErr(new java.io.PrintStream(buf, true));
+        try {
+            Bivrotha.builder().apiKey("bvk_x").build();
+            assertEquals("", buf.toString());
+            Bivrotha.builder().apiKey("bvp_x").build();
+        } finally {
+            System.setErr(prev);
+        }
+        assertEquals("bivrotha: apiKey: expected a bvk_ secret key" + System.lineSeparator(), buf.toString());
+    }
 }

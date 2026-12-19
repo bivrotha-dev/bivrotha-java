@@ -190,6 +190,10 @@ public final class Bivrotha {
             if (empty(apiKey) && (empty(clientId) || empty(clientSecret))) {
                 throw new IllegalArgumentException("bivrotha: apiKey or clientId+clientSecret required");
             }
+            // Credential kind by prefix (DX-11): a server SDK takes a bvk_ secret key. Never prints the key.
+            if (!empty(apiKey) && !apiKey.startsWith("bvk_")) {
+                System.err.println("bivrotha: apiKey: expected a bvk_ secret key");
+            }
             return new Bivrotha(this);
         }
     }
