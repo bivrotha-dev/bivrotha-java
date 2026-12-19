@@ -32,5 +32,17 @@ public final class Routes {
     public static final String BULK_IMPORT = "/v1/import";
     public static final String SEGMENT_MEMBERSHIP = "/v1/segments/{segment}/membership/{subject}";
     public static final String CONSENT = "/v1/consent/{subject}";
+    public static final String STATUS = "/v1/status";
     public static final String EVENT_FATES = "/v1/events/fates";
+}
+
+/** Regional edge base URLs, by `region` option value. */
+final class Regions {
+    private Regions() {}
+
+    static final java.util.Map<String, String> ALL = java.util.Map.of(
+        "us", "https://edge.bivrotha.com",
+        "eu", "https://edge-eu.bivrotha.com",
+        "uk", "https://edge-uk.bivrotha.com",
+        "apac", "https://edge-apac.bivrotha.com");
 }
