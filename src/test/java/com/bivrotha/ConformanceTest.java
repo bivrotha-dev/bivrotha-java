@@ -80,6 +80,110 @@ class ConformanceTest {
         return tests;
     }
 
+    private static Map<String, Object> section(String name) throws IOException {
+        Path p = Path.of("testdata/conformance.json");
+        if (!Files.exists(p)) p = Path.of("../conformance.json");
+        return (Map<String, Object>) ((Map<String, Object>) Json.parse(Files.readString(p))).get(name);
+    }
+
+    /** A fake edge answering `responses` ({status, headers?, body}) in order; records method, raw path and body. */
+    private static final class FakeEdge {
+        final List<Map<String, Object>> seen = Collections.synchronizedList(new ArrayList<>());
+        final HttpServer srv;
+
+        FakeEdge(List<Map<String, Object>> responses) throws IOException {
+            srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            srv.createContext("/", ex -> {
+                byte[] b = ex.getRequestBody().readAllBytes();
+                Map<String, Object> s = new java.util.LinkedHashMap<>();
+                s.put("method", ex.getRequestMethod());
+                s.put("path", ex.getRequestURI().getRawPath());
+                s.put("body", b.length == 0 ? null : Json.parse(new String(b, StandardCharsets.UTF_8)));
+                seen.add(s);
+                Map<String, Object> r = responses.get(Math.min(seen.size(), responses.size()) - 1);
+                Object hs = r.get("headers");
+                if (hs != null) {
+                    for (Map.Entry<String, Object> h : ((Map<String, Object>) hs).entrySet()) {
+                        ex.getResponseHeaders().add(h.getKey(), String.valueOf(h.getValue()));
+                    }
+                }
+                byte[] resp = Json.write(r.get("body")).getBytes(StandardCharsets.UTF_8);
+                ex.sendResponseHeaders(((Number) r.get("status")).intValue(), resp.length);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write(resp);
+                }
+            });
+            srv.start();
+        }
+
+        Bivrotha client() {
+            return Bivrotha.builder().baseUrl("http://127.0.0.1:" + srv.getAddress().getPort()).apiKey("k")
+                    .sleep(ms -> {}).build();
+        }
+    }
+
+    @TestFactory
+    List<DynamicTest> consentErrors() throws IOException {
+        List<DynamicTest> tests = new ArrayList<>();
+        for (Object o : (List<Object>) section("consentErrors").get("cases")) {
+            Map<String, Object> c = (Map<String, Object>) o;
+            tests.add(DynamicTest.dynamicTest((String) c.get("name"), () -> {
+                FakeEdge edge = new FakeEdge((List<Map<String, Object>>) (List<?>) c.get("responses"));
+                try {
+                    Map<String, Object> call = (Map<String, Object>) c.get("call");
+                    BivrothaException e = null;
+                    try {
+                        edge.client().revoke(str(call.get("subject")), null, Boolean.TRUE.equals(call.get("erase")));
+                    } catch (BivrothaException x) {
+                        e = x;
+                    }
+                    if (e == null) fail("no error thrown");
+                    Map<String, Object> want = (Map<String, Object>) c.get("error");
+                    assertEquals(((Number) want.get("status")).intValue(), e.status());
+                    assertEquals(want.get("code"), e.code());
+                    if (want.get("message") != null) assertTrue(e.getMessage().endsWith((String) want.get("message")), e.getMessage());
+                    if (want.get("retryAfter") != null) {
+                        assertEquals(((Number) want.get("retryAfter")).intValue(), (int) e.retryAfter());
+                    }
+                    assertEquals(((Number) c.get("requests")).intValue(), edge.seen.size(), "requests");
+                    Map<String, Object> req = (Map<String, Object>) c.get("request");
+                    Map<String, Object> first = edge.seen.get(0);
+                    assertEquals(req.get("method"), first.get("method"));
+                    assertEquals(req.get("path"), first.get("path"));
+                    assertEquals(req.get("body"), first.get("body"));
+                } finally {
+                    edge.srv.stop(0);
+                }
+            }));
+        }
+        return tests;
+    }
+
+    @TestFactory
+    List<DynamicTest> consentGet() throws IOException {
+        List<DynamicTest> tests = new ArrayList<>();
+        for (Object o : (List<Object>) section("consentGet").get("cases")) {
+            Map<String, Object> c = (Map<String, Object>) o;
+            tests.add(DynamicTest.dynamicTest((String) c.get("name"), () -> {
+                Map<String, Object> r = new java.util.LinkedHashMap<>();
+                r.put("status", c.get("status"));
+                r.put("body", c.get("response"));
+                FakeEdge edge = new FakeEdge(List.of(r));
+                try {
+                    Map<String, Object> call = (Map<String, Object>) c.get("call");
+                    assertEquals(c.get("result"), edge.client().getConsent(str(call.get("subject"))));
+                    Map<String, Object> req = (Map<String, Object>) c.get("request");
+                    assertEquals(1, edge.seen.size());
+                    assertEquals(req.get("method"), edge.seen.get(0).get("method"));
+                    assertEquals(req.get("path"), edge.seen.get(0).get("path"));
+                } finally {
+                    edge.srv.stop(0);
+                }
+            }));
+        }
+        return tests;
+    }
+
     private static void run(Map<String, Object> c, String mode, String edgeUrl, String propId, String propSecret)
             throws Exception {
         List<Seen> got = Collections.synchronizedList(new ArrayList<>());

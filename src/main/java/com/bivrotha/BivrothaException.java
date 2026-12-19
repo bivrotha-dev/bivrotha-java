@@ -19,7 +19,7 @@ public class BivrothaException extends IOException {
     private final String requestId;
     private final String docs;
     private final Boolean bodyRetryable;
-    private final long retryAfter;
+    private long retryAfter;
 
     public BivrothaException(int status, String body) {
         this(status, body == null ? "" : body, parseObject(body == null ? "" : body), null);
@@ -62,6 +62,13 @@ public class BivrothaException extends IOException {
         return new BivrothaException(status, b, j, null);
     }
 
+    /** As {@link #of(int, String)}, with the Retry-After seconds of the response (null when absent); the header beats the body's. */
+    public static BivrothaException of(int status, String body, Integer retryAfter) {
+        BivrothaException e = of(status, body);
+        if (retryAfter != null && retryAfter > 0) e.retryAfter = retryAfter;
+        return e;
+    }
+
     static Map<?, ?> parseObject(String body) {
         try {
             Object v = Json.parse(body);
@@ -102,11 +109,16 @@ public class BivrothaException extends IOException {
 
     public String docs() { return docs; }
 
-    /** The body's {@code retryable} when the server sent it, else true for 408, 429 and 5xx. */
+    /**
+     * The body's {@code retryable} when the server sent it, else true for 408, 429 and 5xx. Never
+     * {@code erase_rate_limited}: that 429 is the key's hourly cap on erasures, thrown at once with
+     * {@link #retryAfter()} set.
+     */
     public boolean retryable() {
+        if ("erase_rate_limited".equals(code)) return false;
         return bodyRetryable != null ? bodyRetryable : status == 408 || status == 429 || status >= 500;
     }
 
-    /** Seconds to wait before trying again, from the body's {@code retryAfter}; 0 when it names none. */
+    /** Seconds to wait before trying again: the Retry-After header, else the body's {@code retryAfter}; 0 when neither. */
     public long retryAfter() { return retryAfter; }
 }

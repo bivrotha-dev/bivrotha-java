@@ -4,9 +4,21 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Added
+
+- `jobs()`: `list(query)`, `get(id)`, `cancel(id)` and `wait(id, timeoutMs, intervalMs)` for the
+  management jobs routes; `wait` throws code `job_wait_timeout` (status 0) when the time is up.
+- `getConsent(subject)`: `GET /v1/consent/{subject}`, the stored consent of the person the subject
+  belongs to (all linked ids).
+- `getTombstone(subject)` and `liftTombstone(subject, reason)`.
+- `BivrothaException.retryAfter()`: the Retry-After seconds of a 429. `erase_rate_limited` (the key's
+  hourly cap on erasures) is thrown at once and is not retryable.
+
 ### Changed
 
 - Warns once when the `apiKey` does not start with `bvk_` (`expected a bvk_ secret key`). The key is never printed.
+- A server event with only an account id sends `subject {accountId}` and no `propertyIdScoped`; the
+  event id never stands in for a subject.
 
 ## [0.4.1] - 2026-12-19
 

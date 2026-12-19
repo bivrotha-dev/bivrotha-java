@@ -52,6 +52,8 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 | `Bivrotha.normalizeContact(Contact)`                                                                   | Email and phone normalisation                                                                                                     |
 | `lookalike(context, options)`, `lookalikeScore(seed, options)`                                         | `POST /v1/lookalike`, `POST /v1/lookalike/score`; a known user needs a secret key (else `ForbiddenException`, code `server_only`) |
 | `aspects().list/all/get/domains/setOverride/clearOverride`                                             | Aspect catalogue (management API, `/api/v1/aspects`); `all` is a lazy `Stream`                                                    |
+| `getConsent(subject)`                                                                                  | `GET /v1/consent/{subject}`: stored consent of the person the subject belongs to (all linked ids)                                 |
+| `jobs().list/get/cancel/wait`                                                                          | Management jobs (`/api/v1/jobs`); `wait` polls until the job has ended                                                            |
 | `paginate(path, query)`                                                                                | Lazy `Stream` over every item of any management list (`nextCursor` followed, sort kept)                                           |
 | `billing()`, `installVocabulary(version, merge)`                                                       | `GET /billing` (with `devLookups`), `POST /schemas/vocabulary`                                                                    |
 

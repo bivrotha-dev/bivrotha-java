@@ -335,6 +335,12 @@ public final class Bivrotha {
         return (Map<String, Object>) send("POST", Routes.CONSENT_REVOKE, body, uuid());
     }
 
+    /** Stored consent of the person the subject belongs to: GET /v1/consent/{subject} (all linked ids). */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getConsent(String subject) throws IOException {
+        return (Map<String, Object>) send("GET", Routes.CONSENT.replace("{subject}", enc(subject)), null, null);
+    }
+
     private static boolean transientFailure(IOException e) {
         return !(e instanceof BivrothaException) || ((BivrothaException) e).retryable();
     }
@@ -820,6 +826,66 @@ public final class Bivrotha {
         }
     }
 
+    /** Management jobs: every long-running operation of the API reports its status here. */
+    public Jobs jobs() { return new Jobs(); }
+
+    public final class Jobs {
+        private Jobs() {}
+
+        /** One page, newest first: {items, total, nextCursor}. Query keys: kind, status, limit, cursor. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> list(Map<String, String> query) throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/jobs", query), null, null);
+        }
+
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> get(String id) throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/jobs/" + enc(id), null), null, null);
+        }
+
+        /** Cancels a queued or running job; 409 conflict when it has already ended. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> cancel(String id) throws IOException {
+            return (Map<String, Object>) send("POST", mgmt("/jobs/" + enc(id) + "/cancel", null), null, null);
+        }
+
+        /**
+         * Polls until the job has ended and returns it (succeeded, failed or cancelled: check
+         * {@code status}). Throws code {@code job_wait_timeout} (status 0) after timeoutMs (default 5
+         * minutes); the job keeps running. Null timeoutMs / intervalMs use the defaults.
+         */
+        public Map<String, Object> wait(String id, Long timeoutMs, Long intervalMs) throws IOException {
+            long until = System.nanoTime() + (timeoutMs == null ? 300_000L : timeoutMs) * 1_000_000L;
+            long every = intervalMs == null ? 2000L : intervalMs;
+            for (;;) {
+                Map<String, Object> job = get(id);
+                Object st = job == null ? null : job.get("status");
+                if (!"queued".equals(st) && !"running".equals(st)) return job;
+                long left = (until - System.nanoTime()) / 1_000_000L;
+                if (left <= 0) throw new BivrothaException(0, "", Map.of(), "job_wait_timeout");
+                try {
+                    Thread.sleep(Math.min(every, left));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("bivrotha: interrupted");
+                }
+            }
+        }
+    }
+
+    /** GET /consent/tombstones: whether the subject is erased, and whether the tombstone is still active. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getTombstone(String subject) throws IOException {
+        return (Map<String, Object>) send("GET", mgmt("/consent/tombstones", Map.of("subject", subject)), null, null);
+    }
+
+    /** DELETE /consent/tombstones: lifts the tombstone, with the reason kept in the audit trail. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> liftTombstone(String subject, String reason) throws IOException {
+        return (Map<String, Object>) send("DELETE", mgmt("/consent/tombstones", Map.of("subject", subject)),
+                Map.of("reason", reason), null);
+    }
+
     /** GET /billing: plan, period, usage and devLookups {used, limit}. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> billing() throws IOException {
@@ -903,17 +969,17 @@ public final class Bivrotha {
         return m;
     }
 
-    /** Builds the proto-JSON event.v1.Envelope. The scoped id falls back to account/anonymous id, then the event id. */
+    /** Builds the proto-JSON event.v1.Envelope. The subject carries the anonymous id and/or the account id; with neither it is empty. */
     private static Map<String, Object> envelope(String id, String name, Map<String, Object> props, Subject who,
                                                 String purpose, List<Object> ids) {
         if (empty(purpose)) purpose = DEFAULT_PURPOSE;
         purpose = PURPOSES.getOrDefault(purpose, purpose);
         String account = who == null ? null : who.accountId;
         String anon = who == null ? null : who.anonymousId;
-        String scoped = !empty(anon) ? anon : !empty(account) ? account : id;
-
         Map<String, Object> subject = new LinkedHashMap<>();
-        subject.put("propertyIdScoped", scoped);
+        // The anonymous id only when there is one: with accountId alone the edge stores the event
+        // under the account, and an event id must never stand in for a subject.
+        if (!empty(anon)) subject.put("propertyIdScoped", anon);
         if (!empty(account)) subject.put("accountId", account);
         if (ids != null && !ids.isEmpty()) subject.put("identifiers", ids);
 
@@ -983,11 +1049,20 @@ public final class Bivrotha {
                         return null; // writes ignore the body; reads of a non-JSON 2xx yield null
                     }
                 }
-                BivrothaException e = BivrothaException.of(status, res.body());
+                BivrothaException e = BivrothaException.of(status, res.body(), retryAfter(res));
+                // erase_rate_limited is not retryable: its Retry-After can be most of an hour
                 if (!e.retryable() || last) throw e;
                 waitMs = e.retryAfter() * 1000;
             }
             sleep.accept(Math.max(waitMs, (long) (ThreadLocalRandom.current().nextDouble() * Math.min(5000, 100 * Math.pow(2, attempt)))));
+        }
+    }
+
+    private static Integer retryAfter(HttpResponse<String> res) {
+        try {
+            return res.headers().firstValue("retry-after").map(v -> Integer.valueOf(v.trim())).orElse(null);
+        } catch (NumberFormatException e) {
+            return null; // an HTTP date: not a seconds count
         }
     }
 
