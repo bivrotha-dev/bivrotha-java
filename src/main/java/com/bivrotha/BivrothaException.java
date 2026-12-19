@@ -11,7 +11,7 @@ import java.util.Map;
  * {@link #requestId()} and {@link #docs()} come from the API error shape
  * {@code {error, message, fields:[{path, rule}], requestId, docs}}.
  */
-public final class BivrothaException extends IOException {
+public class BivrothaException extends IOException {
     private final int status;
     private final String body;
     private final String code;
@@ -20,14 +20,14 @@ public final class BivrothaException extends IOException {
     private final String docs;
 
     public BivrothaException(int status, String body) {
-        this(status, body == null ? "" : body, parseObject(body == null ? "" : body));
+        this(status, body == null ? "" : body, parseObject(body == null ? "" : body), null);
     }
 
-    private BivrothaException(int status, String body, Map<?, ?> j) {
-        super("bivrotha: http " + status + " " + codeOf(status, j) + ": " + messageOf(status, body, j));
+    BivrothaException(int status, String body, Map<?, ?> j, String code) {
+        super("bivrotha: http " + status + " " + (code != null ? code : codeOf(status, j)) + ": " + messageOf(status, body, j));
         this.status = status;
         this.body = body;
-        this.code = codeOf(status, j);
+        this.code = code != null ? code : codeOf(status, j);
         this.requestId = str(j.get("requestId"));
         this.docs = str(j.get("docs"));
         List<Map<String, Object>> fs = new ArrayList<>();
@@ -43,7 +43,21 @@ public final class BivrothaException extends IOException {
         this.fields = Collections.unmodifiableList(fs);
     }
 
-    private static Map<?, ?> parseObject(String body) {
+    /** The typed exception for an error response: 402 plan_upgrade_required, 400 invalid_cursor, 403. */
+    public static BivrothaException of(int status, String body) {
+        String b = body == null ? "" : body;
+        Map<?, ?> j = parseObject(b);
+        if (status == 402 && "plan_upgrade_required".equals(j.get("error"))) return new PlanUpgradeRequiredException(status, b, j);
+        if (status == 400 && j.get("fields") instanceof List) {
+            for (Object f : (List<?>) j.get("fields")) {
+                if (f instanceof Map && "invalid_cursor".equals(((Map<?, ?>) f).get("rule"))) return new InvalidCursorException(status, b, j);
+            }
+        }
+        if (status == 403) return new ForbiddenException(status, b, j);
+        return new BivrothaException(status, b, j, null);
+    }
+
+    static Map<?, ?> parseObject(String body) {
         try {
             Object v = Json.parse(body);
             return v instanceof Map ? (Map<?, ?>) v : Map.of();
@@ -52,7 +66,7 @@ public final class BivrothaException extends IOException {
         }
     }
 
-    private static String str(Object v) {
+    static String str(Object v) {
         return v instanceof String && !((String) v).isEmpty() ? (String) v : null;
     }
 

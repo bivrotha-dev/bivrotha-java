@@ -19,18 +19,21 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.function.Executable;
 
-/** The lookalike section of sdk/conformance.json against a recording edge. */
+/** The lookalike and recommend sections of sdk/conformance.json against a recording edge. */
 @SuppressWarnings("unchecked")
 class LookalikeTest {
     @TestFactory
     List<DynamicTest> conformance() throws Exception {
         Path p = Path.of("testdata/conformance.json");
         if (!Files.exists(p)) p = Path.of("../conformance.json");
-        Map<String, Object> f = (Map<String, Object>) ((Map<String, Object>) Json.parse(Files.readString(p))).get("lookalike");
+        Map<String, Object> all = (Map<String, Object>) Json.parse(Files.readString(p));
         List<DynamicTest> tests = new ArrayList<>();
-        for (Object o : (List<Object>) f.get("cases")) {
-            Map<String, Object> c = (Map<String, Object>) o;
-            tests.add(DynamicTest.dynamicTest((String) c.get("name"), () -> run(c)));
+        for (String section : List.of("lookalike", "recommend")) {
+            for (Object o : (List<Object>) ((Map<String, Object>) all.get(section)).get("cases")) {
+                Map<String, Object> c = (Map<String, Object>) o;
+                if (c.containsKey("visitorToken")) continue; // browser/mobile only: server SDKs send no visitor token
+                tests.add(DynamicTest.dynamicTest(section + ": " + c.get("name"), () -> run(c)));
+            }
         }
         return tests;
     }
@@ -45,7 +48,7 @@ class LookalikeTest {
             s.put("body", Json.parse(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
             got.add(s);
             byte[] resp = Json.write(c.get("response")).getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(200, resp.length);
+            ex.sendResponseHeaders(c.get("status") == null ? 200 : ((Number) c.get("status")).intValue(), resp.length);
             try (OutputStream os = ex.getResponseBody()) {
                 os.write(resp);
             }
@@ -58,10 +61,20 @@ class LookalikeTest {
             Object[] out = new Object[1];
             Executable call0 = () -> out[0] = "lookalike".equals(call.get("op"))
                     ? cl.lookalike((Map<String, Object>) call.get("context"), opts)
+                    : "recommend".equals(call.get("op")) ? recommend(cl, (Map<String, Object>) call.get("body"))
                     : cl.lookalikeScore((String) call.get("seed"), opts);
             if (Boolean.TRUE.equals(c.get("error"))) {
                 assertThrows(IllegalArgumentException.class, call0);
                 assertTrue(got.isEmpty());
+                return;
+            }
+            if (c.get("error") instanceof Map) {
+                Map<String, Object> want = (Map<String, Object>) c.get("error");
+                BivrothaException e = assertThrows(BivrothaException.class, call0);
+                assertEquals(((Number) want.get("status")).intValue(), e.status());
+                assertEquals(want.get("code"), e.code());
+                if (e.status() == 403) assertTrue(e instanceof ForbiddenException);
+                assertEquals(List.of(c.get("request")), got);
                 return;
             }
             call0.execute();
@@ -70,5 +83,11 @@ class LookalikeTest {
         } finally {
             srv.stop(0);
         }
+    }
+
+    private static Map<String, Object> recommend(Bivrotha cl, Map<String, Object> body) throws Exception {
+        Bivrotha.RecommendRequest r = new Bivrotha.RecommendRequest(null, null);
+        r.extra.putAll(body);
+        return cl.recommend(r);
     }
 }

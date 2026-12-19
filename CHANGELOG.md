@@ -2,10 +2,19 @@
 
 All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) (see STABILITY.md).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-18
 
 ### Added
 
+- Aspects (management API): `aspects().list(query)`, `aspects().all(query)` (lazy `Stream`),
+  `aspects().get(key, depth)`, `aspects().domains()`, `aspects().setOverride(key, override)`,
+  `aspects().clearOverride(key)`.
+- `paginate(path, query)`: a lazy `Stream<Map<String, Object>>` over any management list; pages are
+  fetched as the stream is consumed, following `nextCursor` with the caller's sort kept.
+- `billing()` (includes `devLookups {used, limit}`) and `installVocabulary(version, merge)`.
+- Typed errors extending `BivrothaException`: `PlanUpgradeRequiredException` (402; `requiredPlan()`,
+  `feature()`), `InvalidCursorException` (code `invalid_cursor`), `ForbiddenException` (403, code kept,
+  e.g. `server_only`). `BivrothaException` is no longer `final`; `BivrothaException.of(status, body)` builds the typed one.
 - Lookalikes: `lookalike(context, options)` (`POST /v1/lookalike`) and `lookalikeScore(seed)`
   (`POST /v1/lookalike/score`). Answers are aggregates over at least 50 neighbours; see
   docs/lookalikes.md. Scoring a known user (`accountId`/`userId`) needs a server secret key.

@@ -391,7 +391,7 @@ public final class Bivrotha {
             flags = new Object[] {cur[0], cur[1], cur[2], System.nanoTime()};
             return (Map<String, Object>) cur[0];
         }
-        if (res.statusCode() >= 300) throw new BivrothaException(res.statusCode(), res.body());
+        if (res.statusCode() >= 300) throw BivrothaException.of(res.statusCode(), res.body());
         Object doc;
         try {
             doc = Json.parse(res.body());
@@ -590,7 +590,7 @@ public final class Bivrotha {
                         StringBuilder b = new StringBuilder();
                         char[] cb = new char[4096];
                         for (int n; (n = r.read(cb)) > 0; ) b.append(cb, 0, n);
-                        throw new BivrothaException(code, b.toString());
+                        throw BivrothaException.of(code, b.toString());
                     }
                     Sse parser = new Sse();
                     char[] cb = new char[8192];
@@ -728,6 +728,101 @@ public final class Bivrotha {
             sep = '&';
         }
         return u.toString();
+    }
+
+    /**
+     * Every item of a management list (GET {@code path}, e.g. "/audiences"), fetched page by page as the
+     * stream is consumed. {@code query} (sort, limit, search, filter[f]) is copied, never changed; the
+     * cursor follows nextCursor until it is null. An HTTP failure surfaces as UncheckedIOException.
+     */
+    @SuppressWarnings("unchecked")
+    public java.util.stream.Stream<Map<String, Object>> paginate(String path, Map<String, String> query) {
+        Map<String, String> q = new LinkedHashMap<>(query == null ? Map.of() : query);
+        java.util.Iterator<Map<String, Object>> it = new java.util.Iterator<>() {
+            java.util.Iterator<Object> page = Collections.emptyIterator();
+            boolean done;
+
+            public boolean hasNext() {
+                while (!page.hasNext() && !done) {
+                    Map<String, Object> r;
+                    try {
+                        r = (Map<String, Object>) send("GET", mgmt(path, q), null, null);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                    if (r == null) r = Map.of();
+                    Object items = null;
+                    for (String k : List.of("items", "rows", "members", "nodes")) if (items == null) items = r.get(k);
+                    page = items instanceof List ? ((List<Object>) items).iterator() : Collections.emptyIterator();
+                    Object next = r.get("nextCursor");
+                    if (next instanceof String && !((String) next).isEmpty()) q.put("cursor", (String) next);
+                    else done = true;
+                }
+                return page.hasNext();
+            }
+
+            public Map<String, Object> next() {
+                if (!hasNext()) throw new java.util.NoSuchElementException();
+                return (Map<String, Object>) page.next();
+            }
+        };
+        return java.util.stream.StreamSupport.stream(
+                java.util.Spliterators.spliteratorUnknownSize(it, java.util.Spliterator.ORDERED), false);
+    }
+
+    /** The aspect catalogue: the standard vocabulary plus your org's overrides. */
+    public Aspects aspects() { return new Aspects(); }
+
+    public final class Aspects {
+        private Aspects() {}
+
+        /** One page: {items, total, nextCursor}. Query keys: search, domain, sensitivity, cursor, limit. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> list(Map<String, String> query) throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/aspects", query), null, null);
+        }
+
+        /** Every aspect matching the query, paged lazily. */
+        public java.util.stream.Stream<Map<String, Object>> all(Map<String, String> query) {
+            return paginate("/aspects", query);
+        }
+
+        /** One aspect with relations and graph; depth 1 or 2, null for the server default. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> get(String key, Integer depth) throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/aspects/" + enc(key),
+                    depth == null ? null : Map.of("depth", depth.toString())), null, null);
+        }
+
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> domains() throws IOException {
+            return (Map<String, Object>) send("GET", mgmt("/aspects/domains", null), null, null);
+        }
+
+        /** {disabled?, label?, purposes?, explicitConsent?}; a null value resets that field. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> setOverride(String key, Map<String, Object> override) throws IOException {
+            return (Map<String, Object>) send("PUT", mgmt("/aspects/" + enc(key) + "/override", null), override, null);
+        }
+
+        public void clearOverride(String key) throws IOException {
+            send("DELETE", mgmt("/aspects/" + enc(key) + "/override", null), null, null);
+        }
+    }
+
+    /** GET /billing: plan, period, usage and devLookups {used, limit}. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> billing() throws IOException {
+        return (Map<String, Object>) send("GET", mgmt("/billing", null), null, null);
+    }
+
+    /** POST /schemas/vocabulary: {vocabulary, events:[{eventName, status, error?}]}; merge adds missing optional fields. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> installVocabulary(String version, boolean merge) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("version", empty(version) ? "v1" : version);
+        if (merge) q.put("merge", "true");
+        return (Map<String, Object>) send("POST", mgmt("/schemas/vocabulary", q), null, null);
     }
 
     /** DELETE /events by subject, event id or time range; dryRun counts without deleting. */
@@ -876,7 +971,7 @@ public final class Bivrotha {
                         return null; // writes ignore the body; reads of a non-JSON 2xx yield null
                     }
                 }
-                if (!(status == 429 || status >= 500) || last) throw new BivrothaException(status, res.body());
+                if (!(status == 429 || status >= 500) || last) throw BivrothaException.of(status, res.body());
             }
             sleep.accept((long) (ThreadLocalRandom.current().nextDouble() * Math.min(5000, 100 * Math.pow(2, attempt))));
         }

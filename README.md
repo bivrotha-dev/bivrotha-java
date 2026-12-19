@@ -50,6 +50,13 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 | `flushOffline()`                                                                                       | With `offlineDir(path)`, transiently failed sends wait in an outbox and replay in order                                 |
 | `tokenUrl(url)`                                                                                        | Client-credentials endpoint, default `https://app.bivrotha.com/api/oauth/token`                                         |
 | `Bivrotha.normalizeContact(Contact)`                                                                   | Email and phone normalisation                                                                                           |
+| `lookalike(context, options)`, `lookalikeScore(seed, options)`                                         | `POST /v1/lookalike`, `POST /v1/lookalike/score`; a known user needs a secret key (else `ForbiddenException`, code `server_only`) |
+| `aspects().list/all/get/domains/setOverride/clearOverride`                                             | Aspect catalogue (management API, `/api/v1/aspects`); `all` is a lazy `Stream`                                          |
+| `paginate(path, query)`                                                                                | Lazy `Stream` over every item of any management list (`nextCursor` followed, sort kept)                                 |
+| `billing()`, `installVocabulary(version, merge)`                                                       | `GET /billing` (with `devLookups`), `POST /schemas/vocabulary`                                                          |
+
+Errors: `BivrothaException` (`status()`, `code()`, `fields()`); subtypes `PlanUpgradeRequiredException` (402,
+`requiredPlan()`), `InvalidCursorException` (code `invalid_cursor`: restart without the cursor), `ForbiddenException` (403).
 
 Tests: `gradle test` (JDK 11+).
 
