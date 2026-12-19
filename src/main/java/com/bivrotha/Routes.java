@@ -32,5 +32,6 @@ public final class Routes {
     public static final String BULK_IMPORT = "/v1/import";
     public static final String SEGMENT_MEMBERSHIP = "/v1/segments/{segment}/membership/{subject}";
     public static final String CONSENT = "/v1/consent/{subject}";
+    public static final String VISITOR_TOKENS_REVOKE = "/v1/visitor-tokens/revoke";
     public static final String EVENT_FATES = "/v1/events/fates";
 }
