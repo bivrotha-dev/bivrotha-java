@@ -1263,8 +1263,14 @@ public final class Bivrotha implements AdminGen {
 
     /** PUT /catalogs/items in chunks of 1000. mode "replace" over more than one chunk uses a replace
      *  session: nothing is deleted until commit; a failed chunk aborts it. */
-    @SuppressWarnings("unchecked")
     public Map<String, Object> catalogUpsert(List<Map<String, Object>> items, String catalog, String mode) throws IOException {
+        return catalogUpsert(items, catalog, mode, null);
+    }
+
+    /** catalogUpsert with the MK-44 effects: "profile_only" or "none" stores the items without letting their
+     *  changes start journeys (a history load); "all" or null sends nothing. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> catalogUpsert(List<Map<String, Object>> items, String catalog, String mode, String effects) throws IOException {
         String cat = catalog == null ? "default" : catalog, m = mode == null ? "upsert" : mode;
         Map<String, Object> out = new java.util.LinkedHashMap<>();
         out.put("upserted", 0);
@@ -1279,6 +1285,7 @@ public final class Bivrotha implements AdminGen {
                 Map<String, Object> body = new java.util.LinkedHashMap<>();
                 body.put("catalog", cat); body.put("mode", m); body.put("items", items.subList(i, Math.min(i + 1000, items.size())));
                 if (rid != null) body.put("replaceId", rid);
+                if ("profile_only".equals(effects) || "none".equals(effects)) body.put("effects", effects);
                 Map<String, Object> r = (Map<String, Object>) send("PUT", url, body, uuid());
                 if (r != null && r.get("upserted") instanceof Number) upserted += ((Number) r.get("upserted")).longValue();
                 if (r != null && r.containsKey("deleted")) out.put("deleted", r.get("deleted"));
@@ -1292,6 +1299,46 @@ public final class Bivrotha implements AdminGen {
         }
         out.put("upserted", upserted);
         return out;
+    }
+
+    /** POST /catalogs/items/import (RC-27): queues an import of the file; {@code options} (url, catalog, format,
+     *  compression, mode, replaceId, maxRejects, effects) are posted as given. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> catalogImport(Map<String, Object> options) throws IOException {
+        return (Map<String, Object>) send("POST", mgmt("/catalogs/items/import", null), options, uuid());
+    }
+
+    /** DELETE /catalogs/items by ids, in chunks of 1000. reason "sold" (MK-44) logs each delete as a sale, which
+     *  starts the journeys whose entry is a sold change; the default "removed" starts none. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> catalogDelete(List<String> ids, String catalog, String reason) throws IOException {
+        String cat = catalog == null ? "default" : catalog;
+        long deleted = 0;
+        for (int i = 0; i < ids.size(); i += 1000) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("catalog", cat);
+            body.put("ids", ids.subList(i, Math.min(i + 1000, ids.size())));
+            if ("sold".equals(reason)) body.put("reason", "sold");
+            Map<String, Object> r = (Map<String, Object>) send("DELETE", mgmt("/catalogs/items", null), body, uuid());
+            if (r != null && r.get("deleted") instanceof Number) deleted += ((Number) r.get("deleted")).longValue();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("catalog", cat);
+        out.put("deleted", deleted);
+        return out;
+    }
+
+    /** GET /catalogs/changes (MK-44): what the catalog log detected (created, price_dropped, back_in_stock, sold, ...),
+     *  oldest first. Page with {@code after} (the last changeId read); nextAfter is set while more follow.
+     *  Only the options given (null: not sent) are sent. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> catalogChanges(String catalog, String kind, Long after, Integer limit) throws IOException {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("catalog", catalog);
+        q.put("kind", kind);
+        q.put("after", after == null ? null : String.valueOf(after));
+        q.put("limit", limit == null ? null : String.valueOf(limit));
+        return (Map<String, Object>) send("GET", mgmt("/catalogs/changes", q), null, null);
     }
 
     private static Map<String, Object> ident(String kind, String value) {

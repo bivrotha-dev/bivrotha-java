@@ -58,20 +58,30 @@ class ManagementTest {
         if (!Files.exists(p)) p = Path.of("../conformance.json");
         Map<String, Object> all = (Map<String, Object>) Json.parse(Files.readString(p));
         List<DynamicTest> tests = new ArrayList<>();
-        for (String section : List.of("management", "jobs")) {
+        for (String section : List.of("management", "jobs", "catalog")) {
             Map<String, Object> f = (Map<String, Object>) all.get(section);
             for (Object o : (List<Object>) f.get("cases")) {
                 Map<String, Object> c = (Map<String, Object>) o;
+                // catalog: only the MK-44 cases (changes, effects); the rest of the section is node-only so far
+                if ("catalog".equals(section) && !CATALOG_CASES.matcher((String) c.get("name")).find()) continue;
                 tests.add(DynamicTest.dynamicTest((String) c.get("name"), () -> run(c)));
             }
         }
         return tests;
     }
 
+    static final java.util.regex.Pattern CATALOG_CASES = java.util.regex.Pattern.compile("^(changes |upsert sends effects|upsert leaves effects|import posts effects)");
+
     private static Map<String, String> strs(Map<String, Object> call, String... keys) {
         Map<String, String> q = new LinkedHashMap<>();
         for (String k : keys) if (call.get(k) != null) q.put(k, String.valueOf(call.get(k)));
         return q;
+    }
+
+    private static Map<String, Object> without(Map<String, Object> m, String key) {
+        Map<String, Object> o = new LinkedHashMap<>(m);
+        o.remove(key);
+        return o;
     }
 
     /** Every field of want is in got (extra response fields are fine). */
@@ -154,6 +164,13 @@ class ManagementTest {
                     case "recommend.bulk.download": return cl.recommendBulkDownload((String) call.get("id"));
                     case "tombstone.get": return cl.getTombstone((String) call.get("subject"));
                     case "tombstone.lift": return cl.liftTombstone((String) call.get("subject"), (String) call.get("reason"));
+                    case "catalog.upsert": return cl.catalogUpsert((List<Map<String, Object>>) call.get("items"),
+                            (String) call.get("catalog"), (String) call.get("mode"), (String) call.get("effects"));
+                    case "catalog.import": return cl.catalogImport(without(call, "op"));
+                    case "catalog.delete": return cl.catalogDelete((List<String>) call.get("ids"), (String) call.get("catalog"), (String) call.get("reason"));
+                    case "catalog.changes": return cl.catalogChanges((String) call.get("catalog"), (String) call.get("kind"),
+                            call.get("after") == null ? null : ((Number) call.get("after")).longValue(),
+                            call.get("limit") == null ? null : ((Number) call.get("limit")).intValue());
                     case "jobs.list": return cl.jobs().list(strs(call, "kind", "status", "limit", "cursor"));
                     case "jobs.get": return cl.jobs().get((String) call.get("id"));
                     case "jobs.cancel": return cl.jobs().cancel((String) call.get("id"));
