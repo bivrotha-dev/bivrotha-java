@@ -151,7 +151,7 @@ final class MgmtOps {
             case "billing.portal": return cl.billingPortal(rest(c));
             case "billing.changePlan": return cl.billingChangePlan(rest(c));
             case "billing.estimate": return cl.billingEstimate(rest(c));
-            case "billing.usageExport": return cl.billingUsageExport((Map<String, Object>) c.get("args"));
+            case "billing.usageExport": return cl.billingUsageExport(rest(c));
             case "alertKinds.list": return cl.alertKindsList(rest(c));
             case "orgs.get": return cl.orgsGet((String) c.get("orgId"), rest(c, "orgId"));
             case "orgs.update": return cl.orgsUpdate((String) c.get("orgId"), (Map<String, Object>) c.get("body"));
