@@ -169,7 +169,7 @@ public final class Bivrotha implements AdminGen {
         public Builder tokenUrl(String v) { tokenUrl = v; return this; }
         /** How long the flag ruleset is cached before an ETag re-read; default 30 s. */
         public Builder flagsTtl(Duration v) { flagsTtl = v; return this; }
-        /** Overrides the property environment in the flag document. */
+        /** Overrides the property environment in the flag document; also the data space of management calls (?environment=, prod is not sent). */
         public Builder environment(String v) { environment = v; return this; }
         /** Keeps sends that fail transiently in an outbox file here, replayed in order. */
         public Builder offlineDir(java.nio.file.Path v) { offlineDir = v; return this; }
@@ -983,6 +983,11 @@ public final class Bivrotha implements AdminGen {
                 .append("/api/v1").append(path);
         char sep = '?';
         if (!empty(org) && (q == null || !q.containsKey("orgId"))) { u.append("?orgId=").append(enc(org)); sep = '&'; } // orgId first, like the py SDK
+        // environment selects the data space (prod is the default and is not sent); a per-call value wins.
+        if (!empty(environment) && !"prod".equals(environment) && (q == null || !q.containsKey("environment"))) {
+            u.append(sep).append("environment=").append(enc(environment));
+            sep = '&';
+        }
         if (q != null) for (Map.Entry<String, String> e : q.entrySet()) {
             if (empty(e.getValue())) continue;
             u.append(sep).append(enc(e.getKey())).append('=').append(enc(e.getValue()));
@@ -1382,7 +1387,7 @@ public final class Bivrotha implements AdminGen {
         env.put("occurredAt", ISO_MS.format(Instant.now()));
         env.put("subject", subject);
         env.put("purposes", List.of(purpose));
-        if (props != null && !props.isEmpty()) env.put("attributes", props);
+        env.put("attributes", props == null ? Map.of() : props); // always an object, like the other SDKs (EV-14 conformance)
         env.put("provenance", Map.of("sdk", SDK, "sdkVersion", VERSION));
         trace(env, traceparent);
         return env;

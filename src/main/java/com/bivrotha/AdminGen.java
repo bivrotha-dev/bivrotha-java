@@ -543,4 +543,154 @@ public interface AdminGen {
     default Object predictionsCreate(Map<String, Object> model) throws IOException {
         return mgmtCall("POST", "/predictions", new String[] {}, model, Map.of("body", "whole"));
     }
+
+    /** POST /region-moves; the decoded JSON. */
+    default Object regionMovesPlan(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/region-moves", new String[] {}, params, Map.of("body", "rest", "defaults", Map.of("dryRun", true)));
+    }
+
+    /** POST /region-moves/{…}/cancel; the decoded JSON. */
+    default Object regionMovesCancel(String id, Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/region-moves/{}/cancel", new String[] {id}, params, Map.of("body", "rest", "query", List.of("orgId")));
+    }
+
+    /** POST /sandbox/seed; the decoded JSON. */
+    default Object sandboxSeed(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/sandbox/seed", new String[] {}, params, Map.of("body", "rest", "query", List.of("orgId")));
+    }
+
+    /** DELETE /sandbox/seed; the decoded JSON. */
+    default Object sandboxClear(Map<String, Object> params) throws IOException {
+        return mgmtCall("DELETE", "/sandbox/seed", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** GET /legal/network-agreement; the decoded JSON. */
+    default Object legalNetworkAgreement(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/legal/network-agreement", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** POST /legal/network-agreement; the decoded JSON. */
+    default Object legalSignNetworkAgreement(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/legal/network-agreement", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** POST /network/reports; the decoded JSON. */
+    default Object networkReport(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/network/reports", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** GET /network/reports; the decoded JSON. */
+    default Object networkReports(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/network/reports", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** PUT /audiences/{…}; the decoded JSON. */
+    default Object audiencesUpdate(String id, Map<String, Object> body) throws IOException {
+        return mgmtCall("PUT", "/audiences/{}", new String[] {id}, body, Map.of("body", "whole"));
+    }
+
+    /** POST /licenses/{…}/activate; the decoded JSON. */
+    default Object marketActivate(String licenseId, Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/licenses/{}/activate", new String[] {licenseId}, params, Map.of("body", "rest"));
+    }
+
+    /** POST /licenses/{…}/exports; the decoded JSON. */
+    default Object marketExportLicense(String licenseId, Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/licenses/{}/exports", new String[] {licenseId}, params, Map.of("body", "rest"));
+    }
+
+    /** GET /licenses/{…}/insight; the decoded JSON. */
+    default Object marketInsight(String licenseId, Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/licenses/{}/insight", new String[] {licenseId}, params, Map.of("body", "none"));
+    }
+
+    /** GET /licenses/{…}/deliveries; the decoded JSON. */
+    default Object marketDeliveries(String licenseId, Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/licenses/{}/deliveries", new String[] {licenseId}, params, Map.of("body", "none"));
+    }
+
+    /** GET /listings/{…}/licenses; the decoded JSON. */
+    default Object marketListingLicenses(String listingId, Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/listings/{}/licenses", new String[] {listingId}, params, Map.of("body", "none"));
+    }
+
+    /** GET /market/ledger; the decoded JSON. */
+    default Object marketLedger(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/market/ledger", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** GET /market/statements; the decoded JSON. */
+    default Object marketStatements(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/market/statements", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** GET /billing/profile; the decoded JSON. */
+    default Object billingProfile(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/billing/profile", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** PUT /billing/profile; the decoded JSON. */
+    default Object billingSetProfile(Map<String, Object> params) throws IOException {
+        return mgmtCall("PUT", "/billing/profile", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** GET /billing/portal; the decoded JSON. */
+    default Object billingPortal(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/billing/portal", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** POST /billing; the decoded JSON. */
+    default Object billingChangePlan(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/billing", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** POST /billing/estimate; the decoded JSON. */
+    default Object billingEstimate(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/billing/estimate", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** GET /billing/usage-export; the decoded JSON. */
+    default Object billingUsageExport(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/billing/usage-export", new String[] {}, params, Map.of("body", "none", "defaults", Map.of("format", "json")));
+    }
+
+    /** GET /observability/alert-kinds; the decoded JSON. */
+    default Object alertKindsList(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/observability/alert-kinds", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** GET /orgs/{…}; the decoded JSON. */
+    default Object orgsGet(String orgId, Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/orgs/{}", new String[] {orgId}, params, Map.of("body", "none"));
+    }
+
+    /** PATCH /orgs/{…}; the decoded JSON. */
+    default Object orgsUpdate(String orgId, Map<String, Object> body) throws IOException {
+        return mgmtCall("PATCH", "/orgs/{}", new String[] {orgId}, body, Map.of("body", "whole"));
+    }
+
+    /** POST /properties/{…}/promote; the decoded JSON. */
+    default Object propertiesPromote(String id, Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/properties/{}/promote", new String[] {id}, params, Map.of("body", "rest", "query", List.of("orgId"), "defaults", Map.of("dryRun", true)));
+    }
+
+    /** GET /interests/settings; the decoded JSON. */
+    default Object interestsSettingsGet(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/interests/settings", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** PUT /interests/settings; the decoded JSON. */
+    default Object interestsSettingsSet(Map<String, Object> params) throws IOException {
+        return mgmtCall("PUT", "/interests/settings", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** GET /aspects/coverage; the decoded JSON. */
+    default Object aspectsCoverage(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/aspects/coverage", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** POST /aspects/coverage/refresh; the decoded JSON. */
+    default Object aspectsRefreshCoverage(Map<String, Object> params) throws IOException {
+        return mgmtCall("POST", "/aspects/coverage/refresh", new String[] {}, params, Map.of("body", "none"));
+    }
 }

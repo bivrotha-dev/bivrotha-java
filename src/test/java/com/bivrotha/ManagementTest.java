@@ -134,8 +134,11 @@ class ManagementTest {
         try {
             String host = "http://127.0.0.1:" + srv.getAddress().getPort();
             // apiKey skips the OAuth exchange; the token URL only names the app host.
-            Bivrotha cl = Bivrotha.builder().baseUrl(host).tokenUrl(host + "/api/oauth/token").apiKey("k").sleep(ms -> {}).build();
             Map<String, Object> call = (Map<String, Object>) c.get("call");
+            Bivrotha.Builder builder = Bivrotha.builder().baseUrl(host).tokenUrl(host + "/api/oauth/token").apiKey("k").sleep(ms -> {});
+            // OP-12: a case may build the client with the data-space environment, sent next to the org
+            if (call.get("adminEnvironment") != null) builder.environment((String) call.get("adminEnvironment")).org((String) call.get("orgId"));
+            Bivrotha cl = builder.build();
             String key = (String) call.get("key");
             ThrowingSupplier<Object> op = () -> {
                 switch ((String) call.get("op")) {

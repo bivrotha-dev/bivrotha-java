@@ -13,11 +13,12 @@ import java.util.stream.Collectors;
 final class MgmtOps {
     private MgmtOps() {}
 
-    static final Set<String> OPS = Set.of("dsr.exportLink", "dsr.bulk", "dsr.bulkStatus", "dsr.create", "dsr.jurisdictions", "dsr.decide", "dsr.extend", "rights.getPolicy", "rights.putPolicy", "rights.decide", "sensitiveTerms.get", "schemaSettings.put", "identity.contacts.list", "identity.contacts.remove", "audit.list", "audit.actions", "webhooks.replay", "operatorAccess.list", "operatorAccess.approve", "operatorAccess.deny", "operatorAccess.revoke", "limits.get", "limits.requestIncrease", "limits.increaseRequests", "properties.create", "aspects.sizeConversions", "taxonomy.propose", "taxonomy.proposals", "aspects.changes", "aspects.allChanges", "integration.verify", "connectors.backfill", "connectors.backfillStatus", "connectors.test", "connectors.stats", "profileChangeSettings.get", "profileChangeSettings.set", "mappings.suggestions", "taxonomy.proposal", "eventSensitiveTerms.get", "sensitivity.checkBatch", "catalogSensitivity.get", "support.report", "support.get", "requests.deprecated", "billing.sla", "billing.claimSla", "status.probes", "requests.list", "requests.stats", "logDrains.create", "logDrains.test", "logDrains.update", "logDrains.replay", "members.tokens", "members.revokeToken", "members.remove", "readiness.get", "properties.move", "moves.accept", "properties.regionMove", "orgs.regionMigrationReport", "properties.reset", "properties.seed", "properties.seedStatus", "properties.delete", "properties.purge", "properties.restore", "propertyGroups.create", "propertyGroups.update", "propertyGroups.properties", "interests.aliases.set", "interests.aliases.list", "interests.aliases.remove", "interests.aliases.apply", "interests.aliases.applyState", "interests.normalize", "profiles.export", "aspects.types", "aspects.setDomain", "aspects.clearDomain", "aspects.collisions", "aspects.usage", "aspects.scanUsage", "aspects.custom.put", "aspects.search", "aspects.suggest", "aspects.setMapping", "aspects.question", "aspects.proposals.create", "preferences.setBatch", "profile.stateRules.get", "profile.stateRules.set", "profile.stateRules.clear", "profiles.at", "profiles.lookupAt", "recommend.bulk.create", "recommend.bulk.get", "recommend.bulk.list", "recommend.bulk.cancel", "catalogs.complements.get", "catalogs.complements.put", "catalogs.complements.delete", "computedTraits.update", "predictions.create");
+    static final Set<String> OPS = Set.of("dsr.exportLink", "dsr.bulk", "dsr.bulkStatus", "dsr.create", "dsr.jurisdictions", "dsr.decide", "dsr.extend", "rights.getPolicy", "rights.putPolicy", "rights.decide", "sensitiveTerms.get", "schemaSettings.put", "identity.contacts.list", "identity.contacts.remove", "audit.list", "audit.actions", "webhooks.replay", "operatorAccess.list", "operatorAccess.approve", "operatorAccess.deny", "operatorAccess.revoke", "limits.get", "limits.requestIncrease", "limits.increaseRequests", "properties.create", "aspects.sizeConversions", "taxonomy.propose", "taxonomy.proposals", "aspects.changes", "aspects.allChanges", "integration.verify", "connectors.backfill", "connectors.backfillStatus", "connectors.test", "connectors.stats", "profileChangeSettings.get", "profileChangeSettings.set", "mappings.suggestions", "taxonomy.proposal", "eventSensitiveTerms.get", "sensitivity.checkBatch", "catalogSensitivity.get", "support.report", "support.get", "requests.deprecated", "billing.sla", "billing.claimSla", "status.probes", "requests.list", "requests.stats", "logDrains.create", "logDrains.test", "logDrains.update", "logDrains.replay", "members.tokens", "members.revokeToken", "members.remove", "readiness.get", "properties.move", "moves.accept", "properties.regionMove", "orgs.regionMigrationReport", "properties.reset", "properties.seed", "properties.seedStatus", "properties.delete", "properties.purge", "properties.restore", "propertyGroups.create", "propertyGroups.update", "propertyGroups.properties", "interests.aliases.set", "interests.aliases.list", "interests.aliases.remove", "interests.aliases.apply", "interests.aliases.applyState", "interests.normalize", "profiles.export", "aspects.types", "aspects.setDomain", "aspects.clearDomain", "aspects.collisions", "aspects.usage", "aspects.scanUsage", "aspects.custom.put", "aspects.search", "aspects.suggest", "aspects.setMapping", "aspects.question", "aspects.proposals.create", "preferences.setBatch", "profile.stateRules.get", "profile.stateRules.set", "profile.stateRules.clear", "profiles.at", "profiles.lookupAt", "recommend.bulk.create", "recommend.bulk.get", "recommend.bulk.list", "recommend.bulk.cancel", "catalogs.complements.get", "catalogs.complements.put", "catalogs.complements.delete", "computedTraits.update", "predictions.create", "regionMoves.plan", "regionMoves.cancel", "sandbox.seed", "sandbox.clear", "legal.networkAgreement", "legal.signNetworkAgreement", "network.report", "network.reports", "audiences.update", "market.activate", "market.exportLicense", "market.insight", "market.deliveries", "market.listingLicenses", "market.ledger", "market.statements", "billing.profile", "billing.setProfile", "billing.portal", "billing.changePlan", "billing.estimate", "billing.usageExport", "alertKinds.list", "orgs.get", "orgs.update", "properties.promote", "interests.settings.get", "interests.settings.set", "aspects.coverage", "aspects.refreshCoverage");
 
     private static Map<String, Object> rest(Map<String, Object> c, String... skip) {
         Map<String, Object> m = new LinkedHashMap<>(c);
         m.remove("op");
+        m.remove("adminEnvironment");
         for (String k : skip) m.remove(k);
         return m;
     }
@@ -129,6 +130,36 @@ final class MgmtOps {
             case "catalogs.complements.delete": return cl.catalogsComplementsDelete(rest(c));
             case "computedTraits.update": return cl.computedTraitsUpdate(rest(c));
             case "predictions.create": return cl.predictionsCreate((Map<String, Object>) c.get("model"));
+            case "regionMoves.plan": return cl.regionMovesPlan(rest(c));
+            case "regionMoves.cancel": return cl.regionMovesCancel((String) c.get("id"), rest(c, "id"));
+            case "sandbox.seed": return cl.sandboxSeed(rest(c));
+            case "sandbox.clear": return cl.sandboxClear(rest(c));
+            case "legal.networkAgreement": return cl.legalNetworkAgreement(rest(c));
+            case "legal.signNetworkAgreement": return cl.legalSignNetworkAgreement(rest(c));
+            case "network.report": return cl.networkReport(rest(c));
+            case "network.reports": return cl.networkReports(rest(c));
+            case "audiences.update": return cl.audiencesUpdate((String) c.get("id"), (Map<String, Object>) c.get("body"));
+            case "market.activate": return cl.marketActivate((String) c.get("licenseId"), rest(c, "licenseId"));
+            case "market.exportLicense": return cl.marketExportLicense((String) c.get("licenseId"), rest(c, "licenseId"));
+            case "market.insight": return cl.marketInsight((String) c.get("licenseId"), rest(c, "licenseId"));
+            case "market.deliveries": return cl.marketDeliveries((String) c.get("licenseId"), rest(c, "licenseId"));
+            case "market.listingLicenses": return cl.marketListingLicenses((String) c.get("listingId"), rest(c, "listingId"));
+            case "market.ledger": return cl.marketLedger(rest(c));
+            case "market.statements": return cl.marketStatements(rest(c));
+            case "billing.profile": return cl.billingProfile(rest(c));
+            case "billing.setProfile": return cl.billingSetProfile(rest(c));
+            case "billing.portal": return cl.billingPortal(rest(c));
+            case "billing.changePlan": return cl.billingChangePlan(rest(c));
+            case "billing.estimate": return cl.billingEstimate(rest(c));
+            case "billing.usageExport": return cl.billingUsageExport((Map<String, Object>) c.get("args"));
+            case "alertKinds.list": return cl.alertKindsList(rest(c));
+            case "orgs.get": return cl.orgsGet((String) c.get("orgId"), rest(c, "orgId"));
+            case "orgs.update": return cl.orgsUpdate((String) c.get("orgId"), (Map<String, Object>) c.get("body"));
+            case "properties.promote": return cl.propertiesPromote((String) c.get("id"), rest(c, "id"));
+            case "interests.settings.get": return cl.interestsSettingsGet(rest(c));
+            case "interests.settings.set": return cl.interestsSettingsSet(rest(c));
+            case "aspects.coverage": return cl.aspectsCoverage(rest(c));
+            case "aspects.refreshCoverage": return cl.aspectsRefreshCoverage(rest(c));
             default: throw new IllegalArgumentException("no Java client method for op " + c.get("op"));
         }
     }
