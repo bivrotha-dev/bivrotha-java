@@ -39,6 +39,7 @@ public final class Routes {
     public static final String EVENT_FATES = "/v1/events/fates";
     public static final String RULES = "/v1/rules";
     public static final String LIMITS = "/v1/limits";
+    public static final String TRAITS_BATCH = "/v1/traits/batch";
     public static final String ALIAS_BATCH = "/v1/alias/batch";
     public static final String PREDICTION_SCORES_LOOKUP = "/v1/predictions/scores/lookup";
     public static final String WHOAMI = "/v1/whoami";
