@@ -43,6 +43,10 @@ public final class Routes {
     public static final String LIMITS = "/v1/limits";
     public static final String TRAITS_BATCH = "/v1/traits/batch";
     public static final String ALIAS_BATCH = "/v1/alias/batch";
+    public static final String EVENT_DELETE = "/v1/events/{id}";
+    public static final String EVENTS_DELETE_MANY = "/v1/events/delete";
+    public static final String REFUNDS = "/v1/refunds";
+    public static final String REFUND = "/v1/refunds/{id}";
     public static final String PREDICTION_SCORES_LOOKUP = "/v1/predictions/scores/lookup";
     public static final String EMBED_TOKENS = "/v1/embed-tokens";
     public static final String WHOAMI = "/v1/whoami";
