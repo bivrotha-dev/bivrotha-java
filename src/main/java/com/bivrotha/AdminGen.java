@@ -518,4 +518,19 @@ public interface AdminGen {
     default Object recommendBulkCancel(String id, Map<String, Object> params) throws IOException {
         return mgmtCall("DELETE", "/recommend/bulk/{}", new String[] {id}, params, Map.of("body", "none"));
     }
+
+    /** GET /catalogs/complements; the decoded JSON. */
+    default Object catalogsComplementsGet(Map<String, Object> params) throws IOException {
+        return mgmtCall("GET", "/catalogs/complements", new String[] {}, params, Map.of("body", "none"));
+    }
+
+    /** PUT /catalogs/complements; the decoded JSON. */
+    default Object catalogsComplementsPut(Map<String, Object> params) throws IOException {
+        return mgmtCall("PUT", "/catalogs/complements", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** DELETE /catalogs/complements; the decoded JSON. */
+    default Object catalogsComplementsDelete(Map<String, Object> params) throws IOException {
+        return mgmtCall("DELETE", "/catalogs/complements", new String[] {}, params, Map.of("body", "none"));
+    }
 }
