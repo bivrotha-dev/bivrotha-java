@@ -533,4 +533,14 @@ public interface AdminGen {
     default Object catalogsComplementsDelete(Map<String, Object> params) throws IOException {
         return mgmtCall("DELETE", "/catalogs/complements", new String[] {}, params, Map.of("body", "none"));
     }
+
+    /** PUT /computed-traits; the decoded JSON. */
+    default Object computedTraitsUpdate(Map<String, Object> params) throws IOException {
+        return mgmtCall("PUT", "/computed-traits", new String[] {}, params, Map.of("body", "rest"));
+    }
+
+    /** POST /predictions; the decoded JSON. */
+    default Object predictionsCreate(Map<String, Object> model) throws IOException {
+        return mgmtCall("POST", "/predictions", new String[] {}, model, Map.of("body", "whole"));
+    }
 }
