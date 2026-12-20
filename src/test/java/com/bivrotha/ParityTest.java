@@ -93,6 +93,31 @@ class ParityTest {
         }
     }
 
+    @Test
+    void setSizesSendsEntriesWithoutUnsetKeys() throws Exception {
+        ConformanceTest.FakeEdge e = edge(200, Map.of());
+        try {
+            Bivrotha cl = e.client();
+            cl.setConsent("personalization");
+            assertTrue(cl.setSizes("u1", List.of(
+                new SizeEntry("shoes", "10.5", "us", "mens", null, null),
+                new SizeEntry("tops", "M"))));
+            Map<String, Object> seen = e.seen.get(0);
+            assertEquals("PUT", seen.get("method"));
+            Map<String, Object> shoes = new LinkedHashMap<>();
+            shoes.put("domain", "shoes");
+            shoes.put("value", "10.5");
+            shoes.put("system", "us");
+            shoes.put("scale", "mens");
+            Map<String, Object> tops = new LinkedHashMap<>();
+            tops.put("domain", "tops");
+            tops.put("value", "M");
+            assertEquals(Map.of("values", Map.of("sizes", List.of(shoes, tops))), seen.get("body"));
+        } finally {
+            e.srv.stop(0);
+        }
+    }
+
     @TestFactory
     List<DynamicTest> aliasVectors() throws IOException {
         List<DynamicTest> tests = new ArrayList<>();

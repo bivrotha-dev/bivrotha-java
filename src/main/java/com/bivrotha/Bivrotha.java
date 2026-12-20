@@ -712,6 +712,15 @@ public final class Bivrotha implements AdminGen {
         return true;
     }
 
+    /** Sets the {@code sizes} preference: the person's sizes per garment domain and sizing system. */
+    public boolean setSizes(String subject, List<SizeEntry> sizes) throws IOException {
+        List<Object> list = new ArrayList<>();
+        for (SizeEntry s : sizes) list.add(s.toMap());
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("sizes", list);
+        return setPreferences(subject, values);
+    }
+
     @SuppressWarnings("unchecked")
     public Map<String, Object> clearPreferences(String subject) throws IOException {
         String path = subjectPath(Routes.PROFILE_PREFERENCES, subject);
