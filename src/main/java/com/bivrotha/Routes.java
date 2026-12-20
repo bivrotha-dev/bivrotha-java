@@ -37,6 +37,8 @@ public final class Routes {
     public static final String APP_CHALLENGE = "/v1/app-tokens/challenge";
     public static final String APP_TOKENS = "/v1/app-tokens";
     public static final String CONSENT_SELF = "/v1/consent/self";
+    public static final String CONSENT_BATCH = "/v1/consent/batch";
+    public static final String CONSENT_LOOKUP = "/v1/consent/lookup";
     public static final String STATUS = "/v1/status";
     public static final String EVENT_FATES = "/v1/events/fates";
     public static final String RULES = "/v1/rules";
