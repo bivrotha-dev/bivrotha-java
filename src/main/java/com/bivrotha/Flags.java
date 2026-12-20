@@ -83,8 +83,8 @@ public final class Flags {
         else if (attr.startsWith("trait.")) actual = map(ctx.get("traits")).get(attr.substring(6));
         else actual = null;
         boolean missing = actual == null;
-        if (op.equals("exists")) return !missing;
-        if (op.equals("not_exists")) return missing;
+        if (op.equals("exists") || op.equals("known")) return !missing;
+        if (op.equals("not_exists") || op.equals("unknown")) return missing;
         List<?> wants = want instanceof List ? (List<?>) want : Collections.singletonList(want);
         if (op.equals("not_in") || op.equals("neq")) return missing || !anyIn(actual, wants);
         if (missing) return false;
