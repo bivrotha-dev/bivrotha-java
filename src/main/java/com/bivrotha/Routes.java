@@ -52,6 +52,8 @@ public final class Routes {
     public static final String REFUNDS = "/v1/refunds";
     public static final String REFUND = "/v1/refunds/{id}";
     public static final String PREDICTION_SCORES_LOOKUP = "/v1/predictions/scores/lookup";
+    public static final String CATALOG_AVAILABILITY = "/v1/catalogs/availability";
+    public static final String CATALOG_SIGNALS = "/v1/catalogs/signals";
     public static final String EMBED_TOKENS = "/v1/embed-tokens";
     public static final String WHOAMI = "/v1/whoami";
     public static final String PROFILE_WEARERS = "/v1/profiles/{subject}/wearers";
