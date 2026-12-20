@@ -47,6 +47,7 @@ public final class Routes {
     public static final String WHOAMI = "/v1/whoami";
     public static final String PROFILE_WEARERS = "/v1/profiles/{subject}/wearers";
     public static final String PROFILE_WEARER = "/v1/profiles/{subject}/wearers/{wearer}";
+    public static final String PROFILE_WHY_NOT = "/v1/profiles/{subject}/why-not";
     public static final String RECOMMEND_BATCH = "/v1/recommend/batch";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
