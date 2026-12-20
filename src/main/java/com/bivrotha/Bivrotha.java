@@ -632,7 +632,10 @@ public final class Bivrotha implements AdminGen {
         ctx.put("environment", environment != null ? environment : cur[1]);
         ctx.put("now", System.currentTimeMillis());
         Flags.Decision d = Flags.evaluate((Map<String, Object>) f, ctx);
-        if (d.exposure && !empty(subject)) expose(key, d.variant, subject);
+        if (d.exposure && !empty(subject)) {
+            Object ep = ((Map<String, Object>) f).get("epoch");
+            expose(key, d.variant, subject, ep instanceof Number ? ((Number) ep).longValue() : 0L);
+        }
         return d.withReason(d.exposure ? "evaluated" : "default");
     }
 
@@ -654,8 +657,9 @@ public final class Bivrotha implements AdminGen {
         return type.isInstance(d.value) ? type.cast(d.value) : fallback;
     }
 
-    private void expose(String key, String variant, String subject) {
-        String k = key + "\u0000" + variant + "\u0000" + subject;
+    /** AJ-83: the epoch is raised when an experiment on the flag starts or resumes; a new one sends again. */
+    private void expose(String key, String variant, String subject, long epoch) {
+        String k = key + "\u0000" + variant + "\u0000" + subject + "\u0000" + epoch;
         if (exposed.putIfAbsent(k, true) != null) return;
         try {
             Map<String, Object> props = new LinkedHashMap<>();
