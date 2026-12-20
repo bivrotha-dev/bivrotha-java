@@ -6,6 +6,7 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- `catalogsComplementsGet(params)`, `catalogsComplementsPut(params)` and `catalogsComplementsDelete(params)` (RC-63, RC-P29) read, write and delete the catalog complement map (manual rows and learned pairs); a recommend body with `strategy: "complements"` and `rules.complements.weights` is sent as-is (complete the look) and may answer fallback `no_complements`.
 - `SizeEntry` and `setSizes(subject, sizes)` write the `sizes` preference (PF-72, PF-P40): an entry per garment domain and sizing system; null `system`, `scale`, `width` and `length` are left out.
 - `catalogChanges(catalog, kind, after, limit)` (`GET /v1/catalogs/changes`), `catalogImport(options)`, `catalogDelete(ids, catalog, reason)` and an `effects` argument on `catalogUpsert` (`profile_only` or `none` for a history load; `all` sends nothing); reason `sold` logs a delete as a sale (MK-44).
 - Every management operation of the shared conformance file as a client method (about 100: `dsr*`, `rights*`, `limits*`, `logDrains*`, `properties*`, `propertyGroups*`, `operatorAccess*`, `connectors*`, `interests*`, `requests*`, `members*`, `recommendBulk*`, `profilesExport`, `profilesAt`, ...), generated from `sdk/go/gen/mgmt_ops.json` into the `AdminGen` interface that `Bivrotha` implements; `recommendBulkDownload`, `installVocabulary(version, merge, pack)`, `aspects().get(key, depth, types, minWeight)`.
