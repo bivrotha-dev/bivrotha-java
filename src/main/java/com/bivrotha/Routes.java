@@ -42,6 +42,7 @@ public final class Routes {
     public static final String ALIAS_BATCH = "/v1/alias/batch";
     public static final String PREDICTION_SCORES_LOOKUP = "/v1/predictions/scores/lookup";
     public static final String WHOAMI = "/v1/whoami";
+    public static final String RECOMMEND_BATCH = "/v1/recommend/batch";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
     public static final String CONSENT_CHANGE = "/v1/consent/changes/{changeId}";
