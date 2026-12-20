@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,6 +27,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.LongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Bivrotha server SDK for Java (JDK only). Mirrors sdk/go and sdk/node.
@@ -33,7 +35,7 @@ import java.util.regex.Pattern;
  * <p>Consent is fail-closed: nothing is sent until {@link #setConsent} is called, and only events
  * whose purpose is granted leave the process. Thread-safe.
  */
-public final class Bivrotha {
+public final class Bivrotha implements AdminGen {
     public static final String DEFAULT_PURPOSE = "analytics";
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public static final String DEFAULT_TOKEN_URL = "https://app.bivrotha.com/api/oauth/token";
@@ -967,7 +969,7 @@ public final class Bivrotha {
         StringBuilder u = new StringBuilder(tokenUrl.split("/api/oauth/token", 2)[0].replaceAll("/+$", ""))
                 .append("/api/v1").append(path);
         char sep = '?';
-        if (!empty(org)) { u.append("?orgId=").append(enc(org)); sep = '&'; } // orgId first, like the py SDK
+        if (!empty(org) && (q == null || !q.containsKey("orgId"))) { u.append("?orgId=").append(enc(org)); sep = '&'; } // orgId first, like the py SDK
         if (q != null) for (Map.Entry<String, String> e : q.entrySet()) {
             if (empty(e.getValue())) continue;
             u.append(sep).append(enc(e.getKey())).append('=').append(enc(e.getValue()));
@@ -998,9 +1000,9 @@ public final class Bivrotha {
                     }
                     if (r == null) r = Map.of();
                     Object items = null;
-                    for (String k : List.of("items", "rows", "members", "nodes")) if (items == null) items = r.get(k);
+                    for (String k : List.of("items", "rows", "members", "nodes", "profiles")) if (items == null) items = r.get(k);
                     page = items instanceof List ? ((List<Object>) items).iterator() : Collections.emptyIterator();
-                    Object next = r.get("nextCursor");
+                    Object next = r.get("nextCursor") != null ? r.get("nextCursor") : r.get("next"); // profile export answers `next`
                     if (next instanceof String && !((String) next).isEmpty()) q.put("cursor", (String) next);
                     else done = true;
                 }
@@ -1038,6 +1040,16 @@ public final class Bivrotha {
         public Map<String, Object> get(String key, Integer depth) throws IOException {
             return (Map<String, Object>) send("GET", mgmt("/aspects/" + enc(key),
                     depth == null ? null : Map.of("depth", depth.toString())), null, null);
+        }
+
+        /** {@link #get(String, Integer)} narrowed to relation kinds ({@code types}, comma-separated) and edge weight. */
+        @SuppressWarnings("unchecked")
+        public Map<String, Object> get(String key, Integer depth, String types, Double minWeight) throws IOException {
+            Map<String, String> q = new LinkedHashMap<>();
+            if (depth != null) q.put("depth", depth.toString());
+            if (types != null) q.put("types", types);
+            if (minWeight != null) q.put("minWeight", minWeight.toString());
+            return (Map<String, Object>) send("GET", mgmt("/aspects/" + enc(key), q), null, null);
         }
 
         @SuppressWarnings("unchecked")
@@ -1116,6 +1128,89 @@ public final class Bivrotha {
                 Map.of("reason", reason), null);
     }
 
+    // ---- the generated methods of AdminGen (sdk/go/gen/mgmt_ops.json) land here
+
+    private static String qstr(Object v) {
+        if (v instanceof Collection) return ((Collection<?>) v).stream().map(Bivrotha::qstr).collect(Collectors.joining(","));
+        return String.valueOf(v);
+    }
+
+    /** ISO-8601 UTC with milliseconds; a string that does not parse is sent as it is. */
+    private static Object isoMs(Object v) {
+        try {
+            return java.time.OffsetDateTime.parse(String.valueOf(v)).withOffsetSameInstant(ZoneOffset.UTC)
+                    .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"));
+        } catch (java.time.format.DateTimeParseException e) {
+            return v;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> adminParams(Map<String, Object> params, Map<String, Object> o) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        if (o.get("defaults") != null) p.putAll((Map<String, Object>) o.get("defaults"));
+        if (params != null) p.putAll(params);
+        for (Object k : (List<Object>) o.getOrDefault("time", List.of())) if (p.get(k) != null) p.put((String) k, isoMs(p.get(k)));
+        return p;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> adminQuery(Map<String, Object> p, Map<String, Object> o, boolean rest) {
+        Map<String, String> q = new LinkedHashMap<>();
+        if (o.get("fixed") != null) ((Map<String, Object>) o.get("fixed")).forEach((k, v) -> q.put(k, String.valueOf(v)));
+        List<Object> only = (List<Object>) o.getOrDefault("query", List.of());
+        Map<String, Object> rename = (Map<String, Object>) o.getOrDefault("rename", Map.of());
+        p.forEach((k, v) -> {
+            if (v != null && (!rest || only.contains(k))) q.put((String) rename.getOrDefault(k, k), qstr(v));
+        });
+        return q;
+    }
+
+    /**
+     * One management call (plumbing of {@link AdminGen}): path ids fill the {@code {}} holes; {@code o.body} is
+     * none (params are the query), rest (params outside {@code o.query} are the JSON body) or whole (params are the body).
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object mgmtCall(String method, String path, String[] args, Map<String, Object> params, Map<String, Object> o) throws IOException {
+        for (String a : args) path = path.replaceFirst("\\{\\}", Matcher.quoteReplacement(enc(a).replace("+", "%20")));
+        Map<String, Object> p = adminParams(params, o);
+        String mode = (String) o.get("body");
+        Object body = null;
+        if ("whole".equals(mode)) {
+            body = p;
+        } else if ("rest".equals(mode)) {
+            Map<String, Object> b = new LinkedHashMap<>(p);
+            b.keySet().removeAll((List<Object>) o.getOrDefault("query", List.of()));
+            body = b;
+        }
+        boolean write = method.equals("POST") || method.equals("PUT") || method.equals("PATCH");
+        return send(method, mgmt(path, adminQuery(p, o, !"none".equals(mode))), body, write ? uuid() : null);
+    }
+
+    /** Every item of a list, page by page (plumbing of {@link AdminGen}); the filters go with every page. */
+    @Override
+    public java.util.stream.Stream<Map<String, Object>> mgmtPager(String path, Map<String, Object> params, Map<String, Object> o) {
+        return paginate(path, adminQuery(adminParams(params, o), o, false));
+    }
+
+    /**
+     * The rows of a done bulk run, read from the NDJSON of its result link (no credential is sent to it).
+     * Throws code {@code bulk_not_done} while the run has no link.
+     */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> recommendBulkDownload(String id) throws IOException {
+        Map<String, Object> run = (Map<String, Object>) recommendBulkGet(id, null);
+        if (run == null || !(run.get("resultUrl") instanceof String) || ((String) run.get("resultUrl")).isEmpty()) {
+            throw new BivrothaException(409, Json.write(Map.of("error", "bulk_not_done", "message", "run " + id + " is " + (run == null ? "?" : run.get("status")))));
+        }
+        HttpResponse<String> res = exchange(HttpRequest.newBuilder(URI.create((String) run.get("resultUrl"))).timeout(Duration.ofSeconds(10)).GET().build());
+        if (res.statusCode() >= 300) throw new BivrothaException(res.statusCode(), "bulk results: HTTP " + res.statusCode());
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (String l : res.body().split("\n")) if (!l.isBlank()) rows.add((Map<String, Object>) Json.parse(l));
+        return rows;
+    }
+
     /** GET /billing: plan, period, usage and devLookups {used, limit}. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> billing() throws IOException {
@@ -1125,9 +1220,16 @@ public final class Bivrotha {
     /** POST /schemas/vocabulary: {vocabulary, events:[{eventName, status, error?}]}; merge adds missing optional fields. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> installVocabulary(String version, boolean merge) throws IOException {
+        return installVocabulary(version, merge, null);
+    }
+
+    /** {@link #installVocabulary(String, boolean)} for one named pack (core, app_lifecycle, live_commerce, marketplace). */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> installVocabulary(String version, boolean merge, String pack) throws IOException {
         Map<String, String> q = new LinkedHashMap<>();
         q.put("version", empty(version) ? "v1" : version);
         if (merge) q.put("merge", "true");
+        if (!empty(pack)) q.put("pack", pack);
         return (Map<String, Object>) send("POST", mgmt("/schemas/vocabulary", q), null, null);
     }
 

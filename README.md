@@ -56,6 +56,7 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 | `jobs().list/get/cancel/wait`                                                                          | Management jobs (`/api/v1/jobs`); `wait` polls until the job has ended                                                            |
 | `paginate(path, query)`                                                                                | Lazy `Stream` over every item of any management list (`nextCursor` followed, sort kept)                                           |
 | `billing()`, `installVocabulary(version, merge)`                                                       | `GET /billing` (with `devLookups`), `POST /schemas/vocabulary`                                                                    |
+| `dsrExportLink(id, params)`, `logDrainsCreate(params)`, `operatorAccessApprove(id, null)`, ...         | Every other management operation (about 100: `dsr*`, `rights*`, `limits*`, `logDrains*`, `properties*`, `connectors*`, `interests*`, `recommendBulk*`, ...), named for the Node call. Path ids are arguments; `params` (null is fine) carries the query fields or JSON body; the result is the decoded JSON. `aspectsAllChanges` and `profilesExport` are lazy `Stream`s; `recommendBulkDownload(id)` returns the run's rows. Generated from `sdk/go/gen/mgmt_ops.json` into `AdminGen.java` |
 
 More writes:
 

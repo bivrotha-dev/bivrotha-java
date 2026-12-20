@@ -74,6 +74,23 @@ class ManagementTest {
         return q;
     }
 
+    /** Every field of want is in got (extra response fields are fine). */
+    static boolean within(Object want, Object got) {
+        if (want instanceof Map) {
+            if (!(got instanceof Map)) return false;
+            for (Map.Entry<String, Object> e : ((Map<String, Object>) want).entrySet())
+                if (!within(e.getValue(), ((Map<String, Object>) got).get(e.getKey()))) return false;
+            return true;
+        }
+        if (want instanceof List) {
+            List<Object> w = (List<Object>) want;
+            if (!(got instanceof List) || ((List<Object>) got).size() != w.size()) return false;
+            for (int i = 0; i < w.size(); i++) if (!within(w.get(i), ((List<Object>) got).get(i))) return false;
+            return true;
+        }
+        return java.util.Objects.equals(want, got);
+    }
+
     static void run(Map<String, Object> c) throws Throwable {
         List<Object> exchanges = (List<Object>) c.get("exchanges");
         List<Object> got = Collections.synchronizedList(new ArrayList<>());
@@ -81,7 +98,7 @@ class ManagementTest {
         srv.createContext("/", ex -> {
             Map<String, Object> s = new LinkedHashMap<>();
             s.put("method", ex.getRequestMethod());
-            s.put("path", ex.getRequestURI().getPath());
+            s.put("path", ex.getRequestURI().getRawPath());
             Map<String, Object> q = new LinkedHashMap<>();
             String raw = ex.getRequestURI().getRawQuery();
             if (raw != null) for (String kv : raw.split("&")) {
@@ -94,7 +111,10 @@ class ManagementTest {
             Map<String, Object> x = (Map<String, Object>) exchanges.get(Math.min(got.size(), exchanges.size() - 1));
             got.add(s);
             int status = ((Number) x.get("status")).intValue();
-            byte[] resp = x.get("response") == null ? new byte[0] : Json.write(x.get("response")).getBytes(StandardCharsets.UTF_8);
+            // result links name the platform host; the fake serves them too
+            boolean isDownload = "recommend.bulk.download".equals(((Map<String, Object>) c.get("call")).get("op"));
+            String self = "http://127.0.0.1:" + srv.getAddress().getPort();
+            byte[] resp = x.get("response") == null ? new byte[0] : Json.write(x.get("response")).replace(isDownload ? "https://app/" : "\0", self + "/").getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(status, resp.length == 0 ? -1 : resp.length);
             try (OutputStream os = ex.getResponseBody()) {
                 os.write(resp);
@@ -109,9 +129,10 @@ class ManagementTest {
             String key = (String) call.get("key");
             ThrowingSupplier<Object> op = () -> {
                 switch ((String) call.get("op")) {
-                    case "aspects.list": return cl.aspects().list(strs(call, "search", "domain", "sensitivity", "limit", "cursor"));
+                    case "aspects.list": return cl.aspects().list(strs(call, "search", "domain", "sensitivity", "limit", "cursor", "type", "origin"));
                     case "aspects.all": return cl.aspects().all(strs(call, "search", "domain", "sensitivity", "limit")).collect(Collectors.toList());
-                    case "aspects.get": return cl.aspects().get(key, call.get("depth") == null ? null : ((Number) call.get("depth")).intValue());
+                    case "aspects.get": return cl.aspects().get(key, call.get("depth") == null ? null : ((Number) call.get("depth")).intValue(),
+                            (String) call.get("types"), call.get("minWeight") == null ? null : ((Number) call.get("minWeight")).doubleValue());
                     case "aspects.setOverride": return cl.aspects().setOverride(key, (Map<String, Object>) call.get("override"));
                     case "aspects.clearOverride": cl.aspects().clearOverride(key); return null;
                     case "paginate": {
@@ -124,7 +145,13 @@ class ManagementTest {
                     }
                     case "billing": return cl.billing();
                     case "vocabulary.install":
-                        return cl.installVocabulary((String) call.get("version"), Boolean.TRUE.equals(call.get("merge")));
+                        return cl.installVocabulary((String) call.get("version"), Boolean.TRUE.equals(call.get("merge")), (String) call.get("pack"));
+                    case "members.tokens": { // list, then end one token when the case names it
+                        Object out = cl.membersTokens((String) call.get("userId"), Map.of("orgId", call.get("orgId")));
+                        return call.get("revoke") == null ? out
+                                : cl.membersRevokeToken((String) call.get("userId"), (String) call.get("revoke"), Map.of("orgId", call.get("orgId")));
+                    }
+                    case "recommend.bulk.download": return cl.recommendBulkDownload((String) call.get("id"));
                     case "tombstone.get": return cl.getTombstone((String) call.get("subject"));
                     case "tombstone.lift": return cl.liftTombstone((String) call.get("subject"), (String) call.get("reason"));
                     case "jobs.list": return cl.jobs().list(strs(call, "kind", "status", "limit", "cursor"));
@@ -133,7 +160,9 @@ class ManagementTest {
                     case "jobs.wait": return cl.jobs().wait((String) call.get("id"),
                             call.get("timeoutMs") == null ? null : ((Number) call.get("timeoutMs")).longValue(),
                             call.get("intervalMs") == null ? null : ((Number) call.get("intervalMs")).longValue());
-                    default: throw new IllegalArgumentException("unknown op " + call.get("op"));
+                    default:
+                        if (!MgmtOps.OPS.contains(call.get("op"))) throw new AssertionError("no Java client method for op " + call.get("op")); // fail, never skip
+                        return MgmtOps.call(cl, call);
                 }
             };
             if (c.get("error") != null) {
@@ -148,7 +177,8 @@ class ManagementTest {
                 }
                 if ("invalid_cursor".equals(want.get("code"))) assertEquals(InvalidCursorException.class, e.getClass());
             } else {
-                assertEquals(c.get("result"), op.get());
+                Object res = op.get();
+                org.junit.jupiter.api.Assertions.assertTrue(within(c.get("result"), res), "result " + Json.write(res) + ", want " + Json.write(c.get("result")));
             }
             List<Object> wantReqs = new ArrayList<>();
             for (Object x : exchanges) {
