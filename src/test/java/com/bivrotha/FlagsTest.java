@@ -44,6 +44,51 @@ class FlagsTest {
         assertNull(Flags.parseRfc3339Ms("2026-13-01T00:00:00Z"));
     }
 
+    // AJ-83: the epoch is part of the exposure memory's key: a raised epoch sends the exposure again
+    @Test
+    @SuppressWarnings("unchecked")
+    void aRaisedEpochSendsTheExposureAgainAndTheSameEpochDoesNot() throws Exception {
+        List<Object> flags = (List<Object>) vectors().get("flags");
+        java.util.function.IntFunction<String> docAt = epoch -> {
+            List<Object> out = new ArrayList<>();
+            for (Object f : flags) {
+                Map<String, Object> m = new java.util.LinkedHashMap<>((Map<String, Object>) f);
+                m.put("epoch", epoch);
+                out.add(m);
+            }
+            return Json.write(Map.of("environment", "prod", "flags", out));
+        };
+        java.util.concurrent.atomic.AtomicReference<String> doc = new java.util.concurrent.atomic.AtomicReference<>(docAt.apply(0));
+        List<String> paths = Collections.synchronizedList(new ArrayList<>());
+        HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        srv.createContext("/", ex -> {
+            paths.add(ex.getRequestMethod() + " " + ex.getRequestURI().getPath());
+            ex.getRequestBody().readAllBytes();
+            byte[] b = (ex.getRequestURI().getPath().equals("/v1/flags") ? doc.get() : "{}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+        });
+        srv.start();
+        try {
+            String base = "http://127.0.0.1:" + srv.getAddress().getPort();
+            Bivrotha c = Bivrotha.builder().baseUrl(base).clientCredentials("i", "s")
+                    .tokenUrl(base + "/api/oauth/token").maxRetries(0).sleep(ms -> {}).build();
+            c.setConsent("analytics", "personalization");
+            java.util.function.Supplier<Long> exposures = () -> paths.stream().filter(p -> p.equals("POST /v1/events")).count();
+            for (int i = 0; i < 2; i++) c.flag("checkout", "acct-42");
+            assertEquals(1L, exposures.get());
+            doc.set(docAt.apply(1));
+            c.refreshFlags();
+            for (int i = 0; i < 2; i++) c.flag("checkout", "acct-42");
+            assertEquals(2L, exposures.get());
+            c.refreshFlags();
+            for (int i = 0; i < 2; i++) c.flag("checkout", "acct-42");
+            assertEquals(2L, exposures.get());
+        } finally {
+            srv.stop(0);
+        }
+    }
+
     @Test
     void clientFlagsRevokeOfflineAndTokenUrl() throws Exception {
         String doc = Json.write(Map.of("environment", "prod", "flags", vectors().get("flags")));
