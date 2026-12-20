@@ -36,6 +36,7 @@ public final class Routes {
     public static final String VISITOR_TOKENS_REVOKE = "/v1/visitor-tokens/revoke";
     public static final String APP_CHALLENGE = "/v1/app-tokens/challenge";
     public static final String APP_TOKENS = "/v1/app-tokens";
+    public static final String CONSENT_SELF = "/v1/consent/self";
     public static final String STATUS = "/v1/status";
     public static final String EVENT_FATES = "/v1/events/fates";
     public static final String RULES = "/v1/rules";
@@ -44,6 +45,8 @@ public final class Routes {
     public static final String ALIAS_BATCH = "/v1/alias/batch";
     public static final String PREDICTION_SCORES_LOOKUP = "/v1/predictions/scores/lookup";
     public static final String WHOAMI = "/v1/whoami";
+    public static final String PROFILE_WEARERS = "/v1/profiles/{subject}/wearers";
+    public static final String PROFILE_WEARER = "/v1/profiles/{subject}/wearers/{wearer}";
     public static final String RECOMMEND_BATCH = "/v1/recommend/batch";
     public static final String PROFILE_CONTACTS = "/v1/profiles/{subject}/contacts";
     public static final String PROFILE_CONTACT = "/v1/profiles/{subject}/contacts/{id}";
