@@ -50,4 +50,27 @@ class ErrorTest {
         assertTrue(BivrothaException.of(429, "{}", 5).retryable());
         assertEquals(5, BivrothaException.of(503, "{}", 5).retryAfter());
     }
+
+    @Test
+    void quotaExceededIsNotRetriedAndExposesTheQuota() {
+        BivrothaException e = BivrothaException.of(429, "{\"error\":\"quota_exceeded\",\"meter\":\"accepted_events\","
+                + "\"scope\":\"plan\",\"limit\":100000,\"used\":100000,\"resetsAt\":\"2027-01-01T00:00:00Z\","
+                + "\"upgradeUrl\":\"https://app.bivrotha.com/billing?orgId=o1\",\"retryable\":false,\"retryAfter\":1080000}", 1080000);
+        assertTrue(e instanceof QuotaExceededException);
+        QuotaExceededException q = (QuotaExceededException) e;
+        assertEquals("accepted_events", q.meter());
+        assertEquals("plan", q.scope());
+        assertEquals(100000L, q.limit());
+        assertEquals(100000L, q.used());
+        assertEquals("2027-01-01T00:00:00Z", q.resetsAt());
+        assertEquals("https://app.bivrotha.com/billing?orgId=o1", q.upgradeUrl());
+        assertEquals(1080000, q.retryAfter());
+        assertFalse(q.retryable());
+        // an older server's body does not say retryable:false
+        assertFalse(BivrothaException.of(429, "{\"error\":\"quota_exceeded\"}").retryable());
+        // rate_limited stays retried
+        BivrothaException r = BivrothaException.of(429, "{\"error\":\"rate_limited\"}");
+        assertFalse(r instanceof QuotaExceededException);
+        assertTrue(r.retryable());
+    }
 }

@@ -53,6 +53,7 @@ public class BivrothaException extends IOException {
         String b = body == null ? "" : body;
         Map<?, ?> j = parseObject(b);
         if (status == 402 && "plan_upgrade_required".equals(j.get("error"))) return new PlanUpgradeRequiredException(status, b, j);
+        if (status == 429 && "quota_exceeded".equals(j.get("error"))) return new QuotaExceededException(status, b, j);
         if (status == 400 && j.get("fields") instanceof List) {
             for (Object f : (List<?>) j.get("fields")) {
                 if (f instanceof Map && "invalid_cursor".equals(((Map<?, ?>) f).get("rule"))) return new InvalidCursorException(status, b, j);
@@ -115,7 +116,7 @@ public class BivrothaException extends IOException {
      * {@link #retryAfter()} set.
      */
     public boolean retryable() {
-        if ("erase_rate_limited".equals(code)) return false;
+        if ("erase_rate_limited".equals(code) || "quota_exceeded".equals(code)) return false;
         return bodyRetryable != null ? bodyRetryable : status == 408 || status == 429 || status >= 500;
     }
 

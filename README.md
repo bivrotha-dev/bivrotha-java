@@ -66,7 +66,7 @@ More writes:
 - Trace context: `new Event(name, props, subject, purpose, traceparent)` or `try (Bivrotha.Scope s = Bivrotha.requestTraceparent(header)) { ... }` attaches a valid W3C `traceparent` to the events; an invalid one (`Bivrotha.validTraceparent` returns null) is not sent.
 
 Errors: `BivrothaException` (`status()`, `code()`, `fields()`); subtypes `PlanUpgradeRequiredException` (402,
-`requiredPlan()`), `InvalidCursorException` (code `invalid_cursor`: restart without the cursor), `ForbiddenException` (403).
+`requiredPlan()`), `QuotaExceededException` (429 `quota_exceeded`, never retried: `meter()`, `scope()`, `limit()`, `used()`, `resetsAt()`, `upgradeUrl()`), `InvalidCursorException` (code `invalid_cursor`: restart without the cursor), `ForbiddenException` (403).
 
 Tests: `gradle test` (JDK 11+).
 
