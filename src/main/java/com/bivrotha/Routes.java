@@ -32,6 +32,8 @@ public final class Routes {
     public static final String BULK_IMPORT = "/v1/import";
     public static final String SEGMENT_MEMBERSHIP = "/v1/segments/{segment}/membership/{subject}";
     public static final String CONSENT = "/v1/consent/{subject}";
+    public static final String AUDIENCE_MEMBER = "/v1/audiences/{id}/members/{subject}";
+    public static final String AUDIENCE_MEMBERS_CHECK = "/v1/audiences/{id}/members:check";
     public static final String FLAGS_USAGE = "/v1/flags/usage";
     public static final String VISITOR_TOKENS_REVOKE = "/v1/visitor-tokens/revoke";
     public static final String APP_CHALLENGE = "/v1/app-tokens/challenge";
