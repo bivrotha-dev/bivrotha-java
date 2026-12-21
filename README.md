@@ -60,6 +60,7 @@ Failures throw `BivrothaException` with `status()`, `code()`, `fields()`, `reque
 
 More writes:
 
+- `Envelopes.sendEnvelopes(ingestUrl, secret, envelopes)` (`List<Map>`; `ingestUrl` is the `ingestUrl` of `POST /integrations`): 1 to 100 signed envelopes in one request (one is posted as an object); returns one result map per envelope in request order, `lane: "anonymous"` for a single envelope the consent lane did not profile. Throws `BivrothaException` for a refused request (`bad_signature`, `too_many`). `Webhooks.signWebhook(secret, body, unixSeconds)` and `Webhooks.verifyWebhook(secret, body, header, toleranceSeconds, nowSeconds)` are the `X-Bivrotha-Signature` helpers (`t=<unix>,v1=<hex hmac-sha256 of "<t>.<body>">`; constant-time compare).
 - `aliasBatch(pairs, dryRun, purpose)`: `POST /v1/alias/batch`, up to 1000 pairs per request (longer lists are chunked); each pair is a map `{anonymousId, accountId, observedAt?}`; returns `{results, counts, dryRun}`, or null without personalization consent.
 - `Bivrotha.eventIdFrom("orders", "shop-1", "o-1")`: the same facts give the same UUIDv5 event id in every SDK (EV-18).
 - `waitProcessed(event, timeoutMs)`: sends now with `?wait=processed` and returns `{fate, reached, waitedMs, skipped?, receipts}`; `reached` false means the wait ran out and the event is still queued.

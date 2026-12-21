@@ -6,6 +6,7 @@ All notable changes to this SDK. Format: [Keep a Changelog](https://keepachangel
 
 ### Added
 
+- Signed envelopes (IN-P22): `Envelopes.sendEnvelopes(ingestUrl, secret, envelopes)` posts 1 to 100 envelopes (an object for one, an array for more) to a connector source, signed like a webhook (`X-Bivrotha-Signature: t=<unix>,v1=<hex hmac-sha256 of "<t>.<body>">`), and returns one result per envelope in request order; a refused request throws `BivrothaException` (`too_many` for an empty or oversized batch, without a request). `Webhooks.signWebhook` and `Webhooks.verifyWebhook` (constant-time, any `v1` of a rotated header, 300 s tolerance) are the signature helpers. No new dependency.
 - Management methods for the rest of the ops the shared conformance file names: region moves (`regionMovesPlan`, `regionMovesCancel`), sandbox seed and clear, network agreement and reports, market licenses, ledger and statements, billing profile, portal, plan change, estimate and usage export, org get and update, `propertiesPromote`, interest settings and aspect coverage. `Builder.environment` (`dev` or `staging`) now also picks the data space of management calls, sent as `?environment=` (OP-12).
 
 ### Fixed
