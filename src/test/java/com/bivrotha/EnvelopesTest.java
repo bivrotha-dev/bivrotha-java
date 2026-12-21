@@ -74,6 +74,18 @@ class EnvelopesTest {
     }
 
     @TestFactory
+    List<DynamicTest> webhookRotationVectors() throws IOException {
+        List<DynamicTest> out = new ArrayList<>();
+        for (Object o : (List<Object>) ((Map<String, Object>) conformance().get("webhookRotation")).get("cases")) {
+            Map<String, Object> c = (Map<String, Object>) o;
+            out.add(DynamicTest.dynamicTest((String) c.get("name"), () -> assertEquals(c.get("expect"),
+                    Webhooks.verifyWebhook((String) c.get("secret"), (String) c.get("body"), (String) c.get("header"), 0, ((Number) c.get("now")).longValue()))));
+        }
+        assertFalse(out.isEmpty());
+        return out;
+    }
+
+    @TestFactory
     List<DynamicTest> sharedWebhookVectors() throws IOException {
         List<DynamicTest> out = new ArrayList<>();
         for (Object o : (List<Object>) ((Map<String, Object>) conformance().get("webhooks")).get("cases")) {
