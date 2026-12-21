@@ -97,7 +97,7 @@ class EnvelopesTest {
             Map<String, Object> expect = (Map<String, Object>) c.get("expect");
             boolean valid = !"webhook_signature_invalid".equals(expect.get("error"));
             out.add(DynamicTest.dynamicTest((String) c.get("name"), () -> assertEquals(valid,
-                    Webhooks.verifyWebhook("whsec_test", body, Webhooks.signWebhook((String) c.get("secret"), body, now + skew), 0, now))));
+                    Webhooks.verifyWebhook("whsec_test", Boolean.TRUE.equals(c.get("tamper")) ? body + " " : body, Webhooks.signWebhook((String) c.get("secret"), body, now + skew), 0, now))));
         }
         assertFalse(out.isEmpty());
         return out;
