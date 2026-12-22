@@ -12,6 +12,12 @@ import org.junit.jupiter.api.TestFactory;
 /** The vectors of sdk/conformance.d/dx-sdk-helpers.json `identifierHelpers`. */
 class IdentifiersTest {
     @SuppressWarnings("unchecked")
+    static List<String> strings(Object o) {
+        return o == null ? new ArrayList<>() : (List<String>) o;
+    }
+
+
+    @SuppressWarnings("unchecked")
     @TestFactory
     List<DynamicTest> conformance() throws IOException {
         List<DynamicTest> tests = new ArrayList<>();
@@ -25,7 +31,7 @@ class IdentifiersTest {
                 if (fn.equals("normalizeEmail")) got = Identifiers.normalizeEmail((String) in);
                 else if (fn.equals("normalizePhone")) got = Identifiers.normalizePhone((String) in, code);
                 else if (fn.equals("hashIdentifier")) got = Identifiers.hashIdentifier((String) c.get("kind"), (String) in, code);
-                else got = Identifiers.scrubPii(in);
+                else got = Identifiers.scrubPii(in, strings(c.get("allow")), strings(c.get("deny")));
                 assertEquals(c.get("expect"), got);
             }));
         }
