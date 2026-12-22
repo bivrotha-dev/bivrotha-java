@@ -175,4 +175,50 @@ class EnvelopesTest {
         assertFalse(out.isEmpty());
         return out;
     }
+
+    private static String legacySha256(String secret, String body) throws Exception {
+        javax.crypto.Mac m = javax.crypto.Mac.getInstance("HmacSHA256");
+        m.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        StringBuilder sb = new StringBuilder("sha256=");
+        for (byte b : m.doFinal(body.getBytes(java.nio.charset.StandardCharsets.UTF_8))) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
+
+    @TestFactory
+    List<DynamicTest> constructEventRunsEverySharedWebhookCase() throws IOException {
+        List<DynamicTest> out = new ArrayList<>();
+        for (Object o : (List<Object>) ((Map<String, Object>) conformance().get("webhooks")).get("cases")) {
+            Map<String, Object> c = (Map<String, Object>) o;
+            out.add(DynamicTest.dynamicTest((String) c.get("name"), () -> {
+                String secret = (String) c.get("secret"), body = (String) c.get("body");
+                long now = ((Number) c.get("now")).longValue();
+                long t = now + (c.get("skew") == null ? 0 : ((Number) c.get("skew")).longValue());
+                String sig;
+                switch ((String) c.get("signature")) {
+                    case "v1": sig = Webhooks.signWebhook(secret, body, t); break;
+                    case "v1_overlap": sig = Webhooks.signWebhook("another", body, t) + ",v1=" + Webhooks.signWebhook(secret, body, t).split(",v1=")[1]; break;
+                    case "bad": sig = Webhooks.signWebhook("another", body, t); break;
+                    case "sha256": sig = legacySha256(secret, body); break;
+                    default: sig = null;
+                }
+                boolean bare = Boolean.TRUE.equals(c.get("bare"));
+                Map<String, String> headers = new java.util.HashMap<>();
+                if (!bare) for (Map.Entry<String, Object> e : ((Map<String, Object>) c.get("headers")).entrySet()) headers.put(e.getKey(), (String) e.getValue());
+                String seen = Boolean.TRUE.equals(c.get("tamper")) ? body + " " : body;
+                Map<String, Object> expect = (Map<String, Object>) c.get("expect");
+                boolean strict = Boolean.TRUE.equals(c.get("strict"));
+                if (expect.get("error") != null) {
+                    BivrothaException e = assertThrows(BivrothaException.class, () -> Webhooks.constructEvent(secret, seen, headers, sig, bare ? (String) c.get("event") : null, null, strict, 0, now));
+                    assertEquals(expect.get("error"), e.code());
+                } else {
+                    Webhooks.WebhookEvent ev = Webhooks.constructEvent(secret, seen, headers, sig, bare ? (String) c.get("event") : null, null, strict, 0, now);
+                    assertEquals(expect.get("type"), ev.type);
+                    assertEquals(expect.get("family"), ev.family);
+                    assertEquals(expect.get("deliveryId"), ev.deliveryId);
+                }
+            }));
+        }
+        assertTrue(out.size() >= 17);
+        return out;
+    }
 }
