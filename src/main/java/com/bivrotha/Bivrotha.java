@@ -40,7 +40,7 @@ public final class Bivrotha implements AdminGen {
     /** Client credentials are exchanged at the management app, not the edge (C7). */
     public static final String DEFAULT_TOKEN_URL = "https://app.bivrotha.com/api/oauth/token";
     static final String SDK = "bivrotha-java";
-    static final String VERSION = "0.4.1";
+    static final String VERSION = "0.5.0";
 
     private static final Map<String, String> PURPOSES = Map.of(
             "personalization", "PURPOSE_PERSONALIZATION",
