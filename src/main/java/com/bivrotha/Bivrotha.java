@@ -158,7 +158,6 @@ public final class Bivrotha implements AdminGen {
         private HttpClient http;
         private LongConsumer sleep;
         private String tokenUrl = DEFAULT_TOKEN_URL;
-        private Duration flagsTtl = Duration.ofSeconds(30);
         private String environment;
         private java.nio.file.Path offlineDir;
         private String org;
@@ -167,9 +166,7 @@ public final class Bivrotha implements AdminGen {
 
         /** Client-credentials endpoint; default {@link #DEFAULT_TOKEN_URL}. */
         public Builder tokenUrl(String v) { tokenUrl = v; return this; }
-        /** How long the flag ruleset is cached before an ETag re-read; default 30 s. */
-        public Builder flagsTtl(Duration v) { flagsTtl = v; return this; }
-        /** Overrides the property environment in the flag document; also the data space of management calls (?environment=, prod is not sent). */
+        /** The data space of management calls (?environment=, prod is not sent). */
         public Builder environment(String v) { environment = v; return this; }
         /** Keeps sends that fail transiently in an outbox file here, replayed in order. */
         public Builder offlineDir(java.nio.file.Path v) { offlineDir = v; return this; }
@@ -224,16 +221,8 @@ public final class Bivrotha implements AdminGen {
     private volatile Set<String> consent; // null = unset = denied
     private String jwt;
     private final String tokenUrl;
-    private final Duration flagsTtl;
     private final String environment;
     private final java.nio.file.Path outbox;
-    // flags, environment, etag, fetched at (nanoTime)
-    private volatile Object[] flags;
-    private final Map<String, Boolean> exposed = Collections.synchronizedMap(
-            new LinkedHashMap<String, Boolean>(16, 0.75f, false) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 50_000; }
-            });
     private Instant jwtExp = Instant.EPOCH;
 
     private Bivrotha(Builder b) {
@@ -244,7 +233,6 @@ public final class Bivrotha implements AdminGen {
         propertyId = empty(b.propertyId) ? null : b.propertyId;
         org = b.org;
         tokenUrl = b.tokenUrl;
-        flagsTtl = b.flagsTtl;
         environment = b.environment;
         outbox = b.offlineDir == null ? null : b.offlineDir.resolve("bivrotha-outbox.jsonl");
         maxRetries = b.maxRetries;
@@ -573,102 +561,6 @@ public final class Bivrotha implements AdminGen {
         java.nio.file.Files.write(tmp, left, StandardCharsets.UTF_8);
         java.nio.file.Files.move(tmp, outbox, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return (int) left.stream().filter(l -> !l.isBlank()).count();
-    }
-
-    /** Fetches the flag document now (conditional on the last ETag). */
-    @SuppressWarnings("unchecked")
-    public Map<String, Object> refreshFlags() throws IOException {
-        Object[] cur = flags;
-        HttpRequest.Builder req = authorize(HttpRequest.newBuilder(URI.create(baseUrl + Routes.FLAGS))
-                .timeout(Duration.ofSeconds(10)).GET());
-        if (cur != null && !empty((String) cur[2])) req.header("if-none-match", (String) cur[2]);
-        HttpResponse<String> res = exchange(req.build());
-        if (res.statusCode() == 304 && cur != null) {
-            flags = new Object[] {cur[0], cur[1], cur[2], System.nanoTime()};
-            return (Map<String, Object>) cur[0];
-        }
-        if (res.statusCode() >= 300) throw BivrothaException.of(res.statusCode(), res.body());
-        Object doc;
-        try {
-            doc = Json.parse(res.body());
-        } catch (IllegalArgumentException e) {
-            throw new IOException("bivrotha: bad flag document", e);
-        }
-        Map<String, Object> m = new LinkedHashMap<>();
-        Map<?, ?> d = doc instanceof Map ? (Map<?, ?>) doc : Map.of();
-        if (d.get("flags") instanceof List) {
-            for (Object f : (List<?>) d.get("flags")) if (f instanceof Map) m.put(String.valueOf(((Map<?, ?>) f).get("key")), f);
-        }
-        flags = new Object[] {m, d.get("environment"), res.headers().firstValue("etag").orElse(""), System.nanoTime()};
-        return m;
-    }
-
-    /**
-     * Evaluates key locally for subject (the account id once known, so the variant is the same on
-     * every device). Without the personalization purpose or for an unknown flag: the fallback
-     * (null means "control"). One $exposure event is tracked per subject, flag and variant.
-     */
-    @SuppressWarnings("unchecked")
-    public Flags.Decision flagDecision(String key, String subject, List<String> segments,
-                                       Map<String, Object> traits, String fallback) {
-        String fb = fallback == null ? "control" : fallback;
-        if (!allowed("personalization")) return new Flags.Decision(fb, fb, false, "no_consent");
-        Object[] cur = flags;
-        if (cur == null || System.nanoTime() - (long) cur[3] >= flagsTtl.toNanos()) {
-            try {
-                refreshFlags();
-            } catch (IOException | RuntimeException e) {
-                if (cur == null) return new Flags.Decision(fb, fb, false, "unknown_flag");
-            }
-            cur = flags;
-        }
-        Object f = ((Map<String, Object>) cur[0]).get(key);
-        if (!(f instanceof Map)) return new Flags.Decision(fb, fb, false, "unknown_flag");
-        Map<String, Object> ctx = new LinkedHashMap<>();
-        ctx.put("subject", subject);
-        ctx.put("personalization", true);
-        ctx.put("segments", segments == null ? List.of() : segments);
-        ctx.put("traits", traits == null ? Map.of() : traits);
-        ctx.put("environment", environment != null ? environment : cur[1]);
-        ctx.put("now", System.currentTimeMillis());
-        Flags.Decision d = Flags.evaluate((Map<String, Object>) f, ctx);
-        if (d.exposure && !empty(subject)) {
-            Object ep = ((Map<String, Object>) f).get("epoch");
-            expose(key, d.variant, subject, ep instanceof Number ? ((Number) ep).longValue() : 0L);
-        }
-        return d.withReason(d.exposure ? "evaluated" : "default");
-    }
-
-    /** The variant key; see {@link #flagDecision}. */
-    public String flag(String key, String subject) { return flagDecision(key, subject, null, null, null).variant; }
-
-    /** Typed value: fallback without consent, for an unknown flag or a value of another type. */
-    @SuppressWarnings("unchecked")
-    public <T> T flagValue(String key, String subject, T fallback, Class<T> type) {
-        Flags.Decision d = flagDecision(key, subject, null, null, null);
-        boolean ok = "evaluated".equals(d.reason) || "default".equals(d.reason);
-        if (!ok || d.value == null) return fallback;
-        if (Number.class.isAssignableFrom(type) && d.value instanceof Number) {
-            Number n = (Number) d.value;
-            if (type == Double.class) return (T) Double.valueOf(n.doubleValue());
-            if (type == Long.class) return (T) Long.valueOf(n.longValue());
-            if (type == Integer.class) return (T) Integer.valueOf(n.intValue());
-        }
-        return type.isInstance(d.value) ? type.cast(d.value) : fallback;
-    }
-
-    /** AJ-83: the epoch is raised when an experiment on the flag starts or resumes; a new one sends again. */
-    private void expose(String key, String variant, String subject, long epoch) {
-        String k = key + "\u0000" + variant + "\u0000" + subject + "\u0000" + epoch;
-        if (exposed.putIfAbsent(k, true) != null) return;
-        try {
-            Map<String, Object> props = new LinkedHashMap<>();
-            props.put("flag", key);
-            props.put("variant", variant);
-            track(new Event("$exposure", props, Subject.anonymous(subject), null));
-        } catch (IOException | RuntimeException e) {
-            // an exposure must never break the caller's request
-        }
     }
 
     @SuppressWarnings("unchecked")
