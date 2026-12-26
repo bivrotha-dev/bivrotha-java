@@ -10,7 +10,7 @@ Not on Maven Central yet. Build and install locally from the mirror:
 git clone https://github.com/bivrotha-dev/bivrotha-java && cd bivrotha-java && gradle publishToMavenLocal
 ```
 
-Then `implementation("com.bivrotha:bivrotha:0.1.0")` with `mavenLocal()` in your repositories.
+Then `implementation("com.bivrotha:bivrotha:0.5.0")` with `mavenLocal()` in your repositories.
 
 ## Usage
 
