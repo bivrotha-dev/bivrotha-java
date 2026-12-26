@@ -1,5 +1,7 @@
 # Bivrotha Java SDK
 
+> **Status: paused.** This git-only port will not be published to a package registry and gets no new features; installing from the git mirror keeps working.
+
 Server-side Java client for Bivrotha: consent-gated events, identify with contact tokenisation, and profile reads. Java 11+, zero dependencies.
 
 ## Install
