@@ -1178,7 +1178,7 @@ public final class Bivrotha implements AdminGen {
     }
 
     /** catalogUpsert with the MK-44 effects: "profile_only" or "none" stores the items without letting their
-     *  changes start journeys (a history load); "all" or null sends nothing. */
+     *  changes trigger anything (a history load); "all" or null sends nothing. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> catalogUpsert(List<Map<String, Object>> items, String catalog, String mode, String effects) throws IOException {
         String cat = catalog == null ? "default" : catalog, m = mode == null ? "upsert" : mode;
@@ -1219,7 +1219,7 @@ public final class Bivrotha implements AdminGen {
     }
 
     /** DELETE /catalogs/items by ids, in chunks of 1000. reason "sold" (MK-44) logs each delete as a sale, which
-     *  starts the journeys whose entry is a sold change; the default "removed" starts none. */
+     *  the default is "removed". */
     @SuppressWarnings("unchecked")
     public Map<String, Object> catalogDelete(List<String> ids, String catalog, String reason) throws IOException {
         String cat = catalog == null ? "default" : catalog;

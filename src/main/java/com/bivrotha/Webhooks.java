@@ -95,17 +95,13 @@ public final class Webhooks {
         return null;
     }
 
-    /** The type of a body that carries no X-Bivrotha-Event (journey sends, or a bare signature). */
+    /** The type of a body that carries no X-Bivrotha-Event. */
     private static String typeOf(Object data) {
         if (!(data instanceof java.util.Map)) return null;
         java.util.Map<?, ?> m = (java.util.Map<?, ?>) data;
         if (m.get("type") instanceof String) return (String) m.get("type");
         if ("bivrotha".equals(m.get("source")) && ("firing".equals(m.get("status")) || "resolved".equals(m.get("status"))))
             return "alert." + m.get("status");
-        if ("journey.send".equals(m.get("name"))) {
-            boolean failed = m.get("attributes") instanceof java.util.Map && ((java.util.Map<?, ?>) m.get("attributes")).containsKey("reason");
-            return failed ? "journey.message_failed" : "journey.message_sent";
-        }
         if (m.get("kind") instanceof String && m.containsKey("change_id")) return (String) m.get("kind");
         return null;
     }
