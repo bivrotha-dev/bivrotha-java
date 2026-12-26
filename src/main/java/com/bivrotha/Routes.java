@@ -9,8 +9,6 @@ public final class Routes {
     public static final String BATCH = "/v1/batch";
     public static final String IDENTIFY = "/v1/identify";
     public static final String CONSENT_REVOKE = "/v1/consent/revoke";
-    public static final String FLAGS = "/v1/flags";
-    public static final String FLAGS_STREAM = "/v1/flags/stream";
     public static final String RECOMMEND = "/v1/recommend";
     public static final String LOOKALIKE = "/v1/lookalike";
     public static final String LOOKALIKE_SCORE = "/v1/lookalike/score";
@@ -25,7 +23,6 @@ public final class Routes {
     public static final String ALIAS = "/v1/alias";
     public static final String EVENT_FATE = "/v1/events/{id}";
     public static final String GROUP = "/v1/groups/{group}";
-    public static final String MESSAGES = "/v1/profiles/{subject}/messages";
     public static final String TRAITS = "/v1/traits";
     public static final String GROUP_EVENT = "/v1/group";
     public static final String PROFILE_LOOKUP = "/v1/profiles/lookup";
@@ -34,7 +31,6 @@ public final class Routes {
     public static final String CONSENT = "/v1/consent/{subject}";
     public static final String AUDIENCE_MEMBER = "/v1/audiences/{id}/members/{subject}";
     public static final String AUDIENCE_MEMBERS_CHECK = "/v1/audiences/{id}/members:check";
-    public static final String FLAGS_USAGE = "/v1/flags/usage";
     public static final String VISITOR_TOKENS_REVOKE = "/v1/visitor-tokens/revoke";
     public static final String APP_CHALLENGE = "/v1/app-tokens/challenge";
     public static final String APP_TOKENS = "/v1/app-tokens";

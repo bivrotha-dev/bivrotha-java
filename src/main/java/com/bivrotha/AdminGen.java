@@ -229,16 +229,6 @@ public interface AdminGen {
         return mgmtCall("GET", "/catalogs/sensitivity", new String[] {}, params, Map.of("body", "none"));
     }
 
-    /** POST /support/tickets; the decoded JSON. */
-    default Object supportReport(Map<String, Object> params) throws IOException {
-        return mgmtCall("POST", "/support/tickets", new String[] {}, params, Map.of("body", "rest"));
-    }
-
-    /** GET /support/tickets/{…}; the decoded JSON. */
-    default Object supportGet(String id, Map<String, Object> params) throws IOException {
-        return mgmtCall("GET", "/support/tickets/{}", new String[] {id}, params, Map.of("body", "none"));
-    }
-
     /** GET /requests; the decoded JSON. */
     default Object requestsDeprecated(Map<String, Object> params) throws IOException {
         return mgmtCall("GET", "/requests", new String[] {}, params, Map.of("body", "none", "fixed", Map.of("deprecated", "1")));
