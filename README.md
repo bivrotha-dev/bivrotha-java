@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 Bivrotha bv = Bivrotha.builder()
-        .baseUrl("https://edge.bivrotha.com")
+        .baseUrl("https://edge.bivrotha.com") // optional: this is the default
         .apiKey(System.getenv("BV_SECRET"))
         .propertyId(System.getenv("BV_PROPERTY"))
         .build();

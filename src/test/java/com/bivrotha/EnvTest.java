@@ -19,6 +19,13 @@ class EnvTest {
     }
 
     @Test
+    void edgeUrlIsOptional() throws Exception {
+        java.lang.reflect.Field f = Bivrotha.class.getDeclaredField("baseUrl");
+        f.setAccessible(true);
+        assertEquals(Bivrotha.DEFAULT_EDGE_URL, f.get(Bivrotha.builder().apiKey("bvk_x").build()));
+    }
+
+    @Test
     void apiKeyPrefixWarnsOnce() {
         java.io.PrintStream prev = System.err;
         java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
