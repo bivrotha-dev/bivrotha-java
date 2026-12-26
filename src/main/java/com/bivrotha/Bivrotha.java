@@ -785,7 +785,7 @@ public final class Bivrotha implements AdminGen {
     /**
      * Mints a visitor token (PRO-6) for the anonymous visitor this server served; the browser
      * sends it as X-Bivrotha-Visitor to read or change only that visitor's profile. Returns
-     * token, header, subject and expiresAt. ttlSeconds: 60 to 2592000, or 0 for the default (24h).
+     * token, header, subject and expiresAt. ttlSeconds: 60 to 2592000, or 0 for the default (1h).
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> visitorToken(String subject, int ttlSeconds) throws IOException {
